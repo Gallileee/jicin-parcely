@@ -1,0 +1,196 @@
+# Parcely okresu Jičín
+
+Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičín** (111 obcí, 240 katastrálních
+území). Po kliknutí na parcelu ukáže její údaje z katastru. Mapa zůstává plynulá i při pohledu na celý okres.
+
+![Celý okres](docs/screenshot-district.jpg)
+![Detail parcely nad ortofotem](docs/screenshot-parcel.jpg)
+
+## Co aplikace umí
+
+- Mapa celého okresu s hranicemi obcí a katastrálních území. Parcely jsou obarvené podle druhu pozemku a mají
+  legendu. Při přiblížení přibývají detaily, od zoomu 17 se zobrazují i čísla parcel.
+- **Klik na parcelu** otevře panel s údaji: číslo parcely (ve tvaru jako v KN, `st. 123/4`), katastrální území,
+  obec, výměra, druh pozemku, způsob využití, způsob ochrany (např. ZPF, památková zóna) a stavba na parcele
+  (č. p./č. e., využití, počet podlaží). Je tu i odkaz na stejnou parcelu v Nahlížení do KN, kde jsou vlastníci a LV.
+- **Hledání parcely** podle katastrálního území a čísla. Katastrální území se dá zadat bez diakritiky
+  (`jicin` = `Jičín`) a číslo bez poddělení najde všechna poddělení.
+- **Přepínač podkladu**: OpenStreetMap, nebo ortofoto ČÚZK.
+- **Sdílitelný odkaz**: pohled i vybraná parcela se ukládají do URL
+  (`#map=17/50.33536/15.60571&parcel=1678206604`).
+- U mapy je uvedeno datum dat (např. „stav k 30. 11. 2026“).
+
+## Předpoklady
+
+- **Docker Desktop** (nebo Docker Engine s Compose v2). Nic dalšího se instalovat nemusí: PHP, PostgreSQL/PostGIS
+  i GDAL běží v kontejnerech.
+- Internet pro import (stahuje se asi 55 MB z ČÚZK) a pro mapové podklady (OSM, ortofoto, písma).
+- Asi 0,5 GB místa: databáze 180 MB, cache dlaždic 45 MB, stažená data 55 MB, plus Docker image.
+- Volné porty `8080` (aplikace) a `5433` (PostgreSQL pro ladění).
+
+Testováno na Windows 11 s Docker Desktop 29 a daty RÚIAN k 30. 11. 2026.
+Použité verze: PHP 8.3, PostgreSQL 16 + PostGIS 3.4, GDAL (ubuntu-small), MapLibre GL JS 5.24.
+
+## Spuštění
+
+```bash
+# 1. Postavit a spustit aplikaci a databázi
+docker compose up -d --build
+
+# 2. PHP závislosti (jen autoload a PHPUnit)
+docker compose run --rm app composer install
+
+# 3. Stáhnout data RÚIAN pro celý okres a naimportovat je (asi 1 minuta)
+docker compose --profile tools run --rm importer
+
+# 4. Předgenerovat dlaždice pro celý okres (asi 1 minuta)
+docker compose exec -u www-data app php bin/warm-tiles.php --clear
+```
+
+Pak otevřete **http://localhost:8080**.
+
+Import i generování dlaždic se dají kdykoli spustit znovu. Stažené soubory se znovu nestahují a tabulky se
+postaví od nuly. Data k jinému datu: `VFR_DATE=20261031 docker compose --profile tools run --rm importer`
+(vždy poslední den měsíce).
+
+Krok 4 je jen optimalizace. Bez něj aplikace funguje taky, jen se každá dlaždice při prvním zobrazení
+vygeneruje v PHP a uloží. `-u www-data` je potřeba, aby do cache mohl zapisovat i Apache.
+
+### Testy
+
+```bash
+docker compose exec app vendor/bin/phpunit
+```
+
+Unit testy (router, chyby, souřadnice dlaždic, čísla parcel, cache) běží vždy. Integrační testy (dlaždice, detail,
+hledání, metadata) běží proti naimportované databázi. Když data chybí, přeskočí se.
+
+## Jak to funguje
+
+```
+ČÚZK (RÚIAN VFR, 111 obcí) ──► importer: curl + ogr2ogr (GML) ──► PostGIS: staging ──► db/transform.sql ──► finální tabulky (EPSG:3857)
+                                                                                                                   │
+prohlížeč (MapLibre GL) ◄── Apache: hotová dlaždice z public/tiles/ ◄── jinak PHP: ST_AsMVT ──► uloží do cache ◄────┘
+                        ◄── PHP JSON API: /api/parcels/{id}, /api/search, /api/cadastral-areas, /api/meta
+```
+
+| Cesta | Co dělá |
+|---|---|
+| `GET /tiles/{z}/{x}/{y}.pbf` | vektorová dlaždice (vrstvy `parcels`, `cadastral_areas`, `cadastral_labels`, `municipalities`); prázdná → 204 |
+| `GET /api/parcels/{id}` | detail parcely včetně geometrie pro zvýraznění |
+| `GET /api/search?ku=…&cislo=…` | hledání parcely (max. 20 výsledků) |
+| `GET /api/cadastral-areas` | seznam KÚ okresu pro našeptávač |
+| `GET /api/meta` | datum dat a verze dlaždic (kvůli cache v prohlížeči) |
+
+### Struktura
+
+```
+public/index.php          front controller (bootstrap + router + převod chyb na JSON)
+public/.htaccess          existující soubor (dlaždice z cache, statika) servíruje Apache, zbytek jde do PHP
+public/assets/            frontend: app.js (mapa, panel), search.js, controls.js (legenda, podklad, URL)
+src/App.php               composition root – jediné místo, kde se skládají routy a závislosti
+src/Http/                 Request, Response, Router, HttpException, ErrorHandler
+src/Controller/           Tile, Parcel, Search, Meta
+src/Repository/           SQL: TileRepository (MVT), ParcelRepository, SearchRepository
+src/Domain/               TileCoordinate, ParcelNumber, Parcel, Building (hodnotové objekty bez závislostí)
+src/Infrastructure/       Database (PDO z env), TileCache (atomický zápis)
+bin/warm-tiles.php        předgenerování cache pro bbox okresu, vypíše statistiku
+scripts/import.sh         stažení a import dat (běží v kontejneru importer)
+db/schema.sql, transform.sql, check.sql   finální schéma, transformace ze staging, kontrola výsledku
+tests/Unit, tests/Integration             PHPUnit
+```
+
+## Zápisník
+
+### Rozhodnutí a proč
+
+**Celý okres, ne jen povinné minimum.** Hlavní kritérium je plynulost. Na čtyřech katastrálních územích
+(asi 20 tisíc parcel) by fungoval i obyčejný GeoJSON a nic by se tím neprokázalo. Na 271 tisících parcel už
+je potřeba skutečná architektura.
+
+**Data předem staženého výměnného formátu RÚIAN (VFR), ne živé WFS.** Zvažoval jsem tři zdroje:
+- *INSPIRE WFS / GML ke stažení (téma Parcely)*: obsahuje jen geometrii, číslo a výměru. **Chybí druh pozemku
+  a způsob využití**, a pro firmu, která vykupuje pozemky, je právě tohle nejdůležitější.
+- *Živé WFS za běhu*: pomalé, stránkované, s limity. Plynulost by závisela na službě, kterou nemám pod kontrolou.
+  Data se navíc mění jednou měsíčně.
+- *VFR „úplná data obce“* (`vdp.cuzk.gov.cz/vymenny_format/soucasna/<datum>_OB_<obec>_UKSH.xml.zip`):
+  obsahuje druh pozemku, využití, ochranu, výměru, hranice i definiční bod a navíc stavby s vazbou na parcelu.
+  Pro celý okres je to 55 MB a celý import trvá asi 42 s. **Tuhle variantu jsem zvolil.**
+
+Seznam obcí okresu se bere z číselníku `UI_OBEC` (okres 3604), ne z ručně vypsaného seznamu.
+Kontrola `db/check.sql` po importu ověří, že sedí 111 obcí, 240 KÚ, přes 200 tisíc parcel a že jsou
+geometrie validní. Když něco nesedí, import selže.
+
+**Vektorové dlaždice z PostGIS (`ST_AsMVT`) v PHP.** Alternativy:
+- *Jeden GeoJSON*: 271 tisíc polygonů jsou stovky MB a do prohlížeče se nevejdou.
+- *Předpočítané PMTiles (tippecanoe)*: byly by nejrychlejší, ale PHP by pak skoro nic nedělalo a tippecanoe
+  se na Windows špatně instaluje.
+- *Vlastní generování dlaždic v čistém PHP nad SQLite*: hodně práce a pomalé.
+
+PostGIS dlaždici ořízne, zjednoduší a zakóduje jedním dotazem. PHP řeší routing, validaci, úroveň detailu
+podle zoomu, cache a API.
+
+**Úroveň detailu podle zoomu** (`TileRepository`):
+- z < 10: jen hranice obcí a KÚ.
+- z 10–12: parcely předem zjednodušené při importu (`parcels_generalized`), jen ty větší než 4 px².
+  Při pohledu na celý okres tak mapa ukazuje lesy, louky a velká pole (2 514 parcel), ne 271 tisíc polygonů.
+- z 13–14: totéž, ale generované za běhu.
+- z ≥ 15: všechny parcely v plném detailu včetně čísel. Hlubší zoomy už používají dlaždice ze z15
+  (overzoom), takže se při prohlížení PHP vůbec nevolá.
+
+**Cache servírovaná přímo Apachem.** Hotová dlaždice se uloží do `public/tiles/z/x/y.pbf` a `.htaccess` existující
+soubor pošle bez spuštění PHP. Zápis jde přes dočasný soubor a `rename`, takže souběžný požadavek nikdy
+nedostane rozepsanou dlaždici. Když se do cache zapsat nedá, uživatel dlaždici dostane stejně, jen se to zaloguje.
+Do adresy dlaždic se přidává verze importu (`?v=`), takže po novém importu prohlížeč nepoužije staré dlaždice.
+
+**Naměřená čísla** (notebook, Docker Desktop na Windows):
+
+| | |
+|---|---|
+| import celého okresu (stažení + načtení + transformace) | ~42 s |
+| předgenerování z8–z15 | 2 251 dlaždic za 65 s |
+| nejpomalejší dlaždice při generování | 108 ms (z13) |
+| největší dlaždice | 145 kB (z11, nekomprimovaně) |
+| dlaždice z cache | ~20 ms |
+| detail parcely / hledání | ~70 ms / ~45 ms |
+
+**Čisté PHP bez frameworku.** Zadání ho preferuje a pro pět endpointů by framework přidal víc kódu, než ušetří.
+Aby kód zůstal čitelný: `declare(strict_types=1)`, malé třídy s jednou odpovědností, žádný globální stav,
+jediný composition root (`App`), prepared statements, chyby jako JSON se stabilním kódem (`invalid_tile`,
+`parcel_not_found`…). Když nejede databáze, API vrátí 503 a nevypíše interní detaily. Spojení s DB se
+otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepotřebují.
+
+**Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří tři malé
+ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
+
+### Co mě překvapilo
+
+- **INSPIRE data o parcelách neobsahují druh pozemku.** Na první pohled je to ten nejpřímější zdroj, ale pro
+  tenhle účel je nepoužitelný.
+- GDAL image `ubuntu-small` nemá ovladač VFR, ale obecný ovladač GML načte VFR soubory přímo ze zipu
+  (`/vsizip/`), i se třemi geometriemi na prvek (definiční bod, hranice, hranice OMPV).
+- Číselníky ČÚZK jsou v **cp1250** a `services.cuzk.cz` přesměrovává na `services.cuzk.gov.cz`.
+- Popisky katastrálních území nad polygony se v MVT opakovaly v každé dlaždici. Pomohla samostatná bodová vrstva
+  `cadastral_labels` (`ST_PointOnSurface`), díky které je každý název na mapě jen jednou.
+- Prahová hodnota „parcela větší než 16 px²“ dávala při pohledu na okres jen 354 parcel a mapa působila
+  prázdně. Se 4 px² je jich 2 514 a dlaždice jsou pořád malé.
+- Dlaždice předgenerované pod rootem měly adresáře, do kterých pak Apache (www-data) nemohl zapsat.
+  Proto se `warm-tiles` spouští jako `www-data` a chyba zápisu do cache už nikdy neshodí požadavek.
+
+### Co bych s víc časem řešil jinak nebo navíc
+
+- **Vlastníci a LV** přes placenou službu ČÚZK WSDP. Pro výkup pozemků je to klíčová informace, ale zdarma
+  ani strojově dostupná není. Teď vede na vlastníky odkaz do Nahlížení do KN.
+- **Průběžná aktualizace**: místo úplného importu stahovat denní změnové soubory VFR a cache invalidovat
+  jen pro dotčené dlaždice.
+- **Filtry a výběr**: podle druhu pozemku, výměry nebo ochrany (např. „orná půda nad 2 ha mimo ZPF“) a výběr
+  více parcel s exportem do CSV nebo GeoJSON. To je pro výkup užitečnější než jednotlivé kliknutí.
+- **BPEJ a bonitace** (jsou ve VFR jako bonitované díly) pro odhad ceny zemědělské půdy.
+- Generalizace s topologií (`ST_CoverageSimplify` z PostGIS 3.6), aby mezi zjednodušenými sousedními
+  parcelami na malých zoomech nevznikaly mezery.
+- Hostování (např. jeden VPS s Docker Compose) a CI s importem a testy.
+- E2E testy frontendu (Playwright) místo ručního ověření v prohlížeči.
+
+### Čas
+
+<!-- TODO: doplnit skutečný čas -->

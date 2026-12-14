@@ -5,7 +5,7 @@ slot.innerHTML = `
     <form class="search" id="search-form" autocomplete="off">
         <input id="search-ku" list="search-ku-list" placeholder="Katastrální území" aria-label="Katastrální území" required>
         <datalist id="search-ku-list"></datalist>
-        <input id="search-number" placeholder="Číslo parcely, např. 1854/42 nebo st. 12" aria-label="Číslo parcely" required>
+        <input id="search-number" placeholder="Číslo, např. 1854/42 nebo st. 12" aria-label="Číslo parcely" required>
         <button type="submit">Najít</button>
         <div class="search-results" id="search-results" hidden></div>
     </form>
