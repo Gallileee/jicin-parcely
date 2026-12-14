@@ -50,13 +50,13 @@ ORDER BY p.id;
 CREATE INDEX parcels_geom_idx ON parcels USING gist (geom);
 CREATE INDEX parcels_ku_number_idx ON parcels (ku_kod, kmenove_cislo, pododdeleni);
 
--- Whole-district view: keep parcels larger than 16 px² at the given zoom, simplified to half a pixel.
+-- Whole-district view: keep parcels larger than 4 px² (TileRepository::MIN_PIXELS) at the given zoom, simplified to half a pixel.
 -- Pixel size of a 256 px tile at zoom z in EPSG:3857 units: 156543.03392804097 / 2^z.
 INSERT INTO parcels_generalized (zoom, id, druh_pozemku_kod, geom)
 SELECT z.zoom, p.id, p.druh_pozemku_kod, s.g
 FROM (VALUES (10), (11), (12)) AS z (zoom),
      LATERAL (SELECT 156543.03392804097 / 2 ^ z.zoom AS px) AS ps
-JOIN parcels p ON p.area >= 16 * ps.px * ps.px,
+JOIN parcels p ON p.area >= 4 * ps.px * ps.px,
      LATERAL (SELECT ST_Multi(ST_CollectionExtract(ST_SimplifyPreserveTopology(p.geom, ps.px / 2), 3)) AS g) s
 WHERE NOT ST_IsEmpty(s.g);
 
