@@ -1,0 +1,21 @@
+{
+    "name": "jicin/parcely",
+    "description": "Cadastral parcel map of the Jičín district",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": { "Parcely\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Parcely\\Tests\\": "tests/" }
+    },
+    "config": { "sort-packages": true }
+}

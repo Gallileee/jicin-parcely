@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: parcely
+      POSTGRES_USER: parcely
+      POSTGRES_PASSWORD: parcely
+    command: ["postgres", "-c", "shared_buffers=512MB", "-c", "work_mem=32MB", "-c", "maintenance_work_mem=256MB"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parcely -d parcely"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: docker/app
+    environment: &dbenv
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: parcely
+      DB_USER: parcely
+      DB_PASSWORD: parcely
+    volumes:
+      - ./:/var/www/app
+    ports:
+      - "8080:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

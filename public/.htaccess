@@ -1,0 +1,9 @@
+RewriteEngine On
+
+# Cached tiles and static assets are served directly by Apache; PHP only runs for misses.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L,QSA]
+
+<FilesMatch "\.pbf$">
+    Header set Cache-Control "public, max-age=86400"
+</FilesMatch>

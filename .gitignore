@@ -1,0 +1,6 @@
+/vendor/
+/data/
+/public/tiles/
+/.superpowers/
+/.phpunit.cache/
+.env
