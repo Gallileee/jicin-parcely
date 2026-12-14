@@ -1,6 +1,8 @@
 /* global maplibregl */
 
 const DISTRICT_BOUNDS = [[15.104, 50.275], [15.742, 50.547]];
+// Panning stops a little beyond the district, where there is no data to load.
+const MAX_BOUNDS = [[14.75, 50.1], [16.1, 50.72]];
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
 // The tile version changes with every import, so browsers never reuse tiles cached from older data.
@@ -24,6 +26,7 @@ const landTypeColor = ['match', ['get', 'druh'], ...LAND_TYPES.flatMap((t) => [t
 const map = new maplibregl.Map({
     container: 'map',
     bounds: DISTRICT_BOUNDS,
+    maxBounds: MAX_BOUNDS,
     fitBoundsOptions: { padding: 20 },
     maxZoom: 20,
     hash: false,
@@ -173,6 +176,7 @@ export async function openParcel(id, { fly = false } = {}) {
 
     panel.hidden = false;
     panelBody.innerHTML = '<p class="subtitle">Načítám…</p>';
+    map.getSource('selected').setData({ type: 'FeatureCollection', features: [] });
 
     try {
         const response = await fetch(`api/parcels/${encodeURIComponent(id)}`, { signal: request.signal });

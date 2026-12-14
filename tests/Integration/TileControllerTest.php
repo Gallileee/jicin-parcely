@@ -61,6 +61,16 @@ final class TileControllerTest extends IntegrationTestCase
         $response = $this->get($tile);
 
         self::assertSame(204, $response->status);
+        self::assertSame('public, max-age=86400', $response->headers['Cache-Control'] ?? null);
+        self::assertFileDoesNotExist(sprintf('%s/%s/%s/%s.pbf', $this->cacheDir, ...$tile));
+    }
+
+    public function testZoomAboveFullDetailIsServedButNotCached(): void
+    {
+        $tile = self::tileAt(...self::JICIN, z: 19);
+        $response = $this->get($tile);
+
+        self::assertSame(200, $response->status);
         self::assertFileDoesNotExist(sprintf('%s/%s/%s/%s.pbf', $this->cacheDir, ...$tile));
     }
 

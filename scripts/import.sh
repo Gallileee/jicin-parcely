@@ -59,4 +59,9 @@ psql_run -c "VACUUM ANALYZE;"
 echo "==> Checking the result"
 psql_run -f /db/check.sql
 
+echo "==> Clearing the tile cache (tiles of the previous import must not be served)"
+if [[ -d /app-public/tiles ]]; then
+    find /app-public/tiles -mindepth 1 -delete
+fi
+
 echo "==> Done in $(( $(date +%s) - started )) s. Next: docker compose exec -u www-data app php bin/warm-tiles.php --clear"

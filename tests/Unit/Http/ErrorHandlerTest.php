@@ -18,12 +18,28 @@ final class ErrorHandlerTest extends TestCase
         self::assertSame(['error' => 'invalid_tile'], json_decode($response->body, true));
     }
 
-    public function testPdoExceptionBecomes503(): void
+    private static function pdoException(string $sqlState): \PDOException
     {
-        $response = ErrorHandler::toResponse(new \PDOException('SQLSTATE[08006] connection refused'));
+        $e = new \PDOException("SQLSTATE[$sqlState] something");
+        (new \ReflectionProperty($e, 'code'))->setValue($e, $sqlState);
+
+        return $e;
+    }
+
+    public function testConnectionFailureBecomes503(): void
+    {
+        $response = ErrorHandler::toResponse(self::pdoException('08006'));
 
         self::assertSame(503, $response->status);
         self::assertSame(['error' => 'database_unavailable'], json_decode($response->body, true));
+    }
+
+    public function testOtherDatabaseErrorIs500NotOutage(): void
+    {
+        $response = ErrorHandler::toResponse(self::pdoException('22003'));
+
+        self::assertSame(500, $response->status);
+        self::assertSame(['error' => 'internal_error'], json_decode($response->body, true));
     }
 
     public function testGenericExceptionHidesMessage(): void

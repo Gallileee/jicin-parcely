@@ -55,13 +55,14 @@ final class SearchControllerTest extends IntegrationTestCase
     public function testNothingFoundIsEmptyList(): void
     {
         self::assertSame([], $this->search(['ku' => 'jicin', 'cislo' => '99999']));
+        self::assertSame([], $this->search(['ku' => '123456', 'cislo' => '1']));
     }
 
     public function testMissingOrUnreadableNumberIs400(): void
     {
         $controller = new SearchController(new SearchRepository(self::pdo()));
 
-        foreach ([['ku' => 'jicin'], ['ku' => 'jicin', 'cislo' => 'abc'], ['cislo' => '1']] as $query) {
+        foreach ([['ku' => 'jicin'], ['ku' => 'jicin', 'cislo' => 'abc'], ['cislo' => '1'], ['ku' => '99999999999', 'cislo' => '1']] as $query) {
             try {
                 $controller->search(new Request('GET', '/api/search', $query), []);
                 self::fail('Expected HttpException for ' . json_encode($query));

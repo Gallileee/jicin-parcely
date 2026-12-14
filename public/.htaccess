@@ -11,3 +11,8 @@ RewriteRule ^ index.php [L,QSA]
 <FilesMatch "\.pbf$">
     Header set Cache-Control "public, max-age=86400"
 </FilesMatch>
+
+# App code is small and changes with the repo: always revalidate (ETag → 304) instead of guessing freshness.
+<FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+</FilesMatch>

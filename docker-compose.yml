@@ -42,6 +42,7 @@ services:
       - ./data:/data
       - ./db:/db
       - ./scripts:/scripts
+      - ./public:/app-public
     depends_on:
       db:
         condition: service_healthy

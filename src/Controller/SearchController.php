@@ -26,7 +26,8 @@ final readonly class SearchController
         $cadastralArea = trim($request->query('ku') ?? '');
         $number = ParcelNumber::parse($request->query('cislo') ?? '');
 
-        if ($cadastralArea === '' || mb_strlen($cadastralArea) > 100 || $number === null) {
+        $tooLongCode = ctype_digit($cadastralArea) && strlen($cadastralArea) > 9; // KÚ codes have 6 digits
+        if ($cadastralArea === '' || mb_strlen($cadastralArea) > 100 || $tooLongCode || $number === null) {
             throw new HttpException(400, 'invalid_query');
         }
 
