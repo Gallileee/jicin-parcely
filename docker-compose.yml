@@ -32,5 +32,19 @@ services:
       db:
         condition: service_healthy
 
+  importer:
+    build: docker/importer
+    profiles: ["tools"]
+    environment:
+      <<: *dbenv
+      VFR_DATE: ${VFR_DATE:-}
+    volumes:
+      - ./data:/data
+      - ./db:/db
+      - ./scripts:/scripts
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
