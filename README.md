@@ -193,4 +193,6 @@ ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 
 ### Čas
 
-<!-- TODO: doplnit skutečný čas -->
+Implementace s pomocí AI asistenta (Claude Code): cca 2 h práce včetně návrhu, revize a oprav.
+Rozhodnutí (zdroj dat, architektura dlaždic, úroveň detailu po zoomech) jsem dělal a kontroloval já;
+jsou popsaná v zápisníku výše.
