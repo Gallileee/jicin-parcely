@@ -9,6 +9,18 @@ const meta = await fetch('api/meta')
     .catch(() => ({ dataDate: null, tileVersion: String(Date.now()) }));
 const dataDate = meta.dataDate ? new Date(meta.dataDate).toLocaleDateString('cs-CZ') : null;
 
+/** Land types (druh pozemku, code list SC_D_POZEMKU) and their colors; same order in the legend. */
+export const LAND_TYPES = [
+    { codes: [2], name: 'orná půda', color: '#e9c46a' },
+    { codes: [7, 8], name: 'trvalý travní porost', color: '#a7c957' },
+    { codes: [3, 4, 5, 6], name: 'zahrada, sad, vinice, chmelnice', color: '#f4a261' },
+    { codes: [10], name: 'lesní pozemek', color: '#2d6a4f' },
+    { codes: [11], name: 'vodní plocha', color: '#4895ef' },
+    { codes: [13], name: 'zastavěná plocha a nádvoří', color: '#c1121f' },
+    { codes: [14], name: 'ostatní plocha', color: '#adb5bd' },
+];
+const landTypeColor = ['match', ['get', 'druh'], ...LAND_TYPES.flatMap((t) => [t.codes, t.color]), '#999999'];
+
 const map = new maplibregl.Map({
     container: 'map',
     bounds: DISTRICT_BOUNDS,
@@ -34,16 +46,24 @@ const map = new maplibregl.Map({
                 maxzoom: 15,
                 attribution: `Data © <a href="https://cuzk.gov.cz">ČÚZK</a> (RÚIAN${dataDate ? `, stav k ${dataDate}` : ''})`,
             },
+            ortofoto: {
+                type: 'raster',
+                tiles: ['https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}'],
+                tileSize: 256,
+                maxzoom: 20,
+                attribution: 'Ortofoto © <a href="https://cuzk.gov.cz">ČÚZK</a>',
+            },
             selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
         },
         layers: [
             { id: 'osm', type: 'raster', source: 'osm' },
+            { id: 'ortofoto', type: 'raster', source: 'ortofoto', layout: { visibility: 'none' } },
             {
                 id: 'parcel-fill',
                 type: 'fill',
                 source: 'parcely',
                 'source-layer': 'parcels',
-                paint: { 'fill-color': '#e8a33d', 'fill-opacity': 0.35 },
+                paint: { 'fill-color': landTypeColor, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.55, 16, 0.3] },
             },
             {
                 id: 'parcel-outline',
@@ -51,7 +71,7 @@ const map = new maplibregl.Map({
                 source: 'parcely',
                 'source-layer': 'parcels',
                 minzoom: 13,
-                paint: { 'line-color': '#7a4b12', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.3, 18, 1.2] },
+                paint: { 'line-color': '#5a4632', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.3, 18, 1.2] },
             },
             {
                 id: 'cadastral-area-line',
@@ -86,8 +106,8 @@ const map = new maplibregl.Map({
                 source: 'parcely',
                 'source-layer': 'parcels',
                 minzoom: 17,
-                layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 11 },
-                paint: { 'text-color': '#4a2d08', 'text-halo-color': '#fff', 'text-halo-width': 1.2 },
+                layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12 },
+                paint: { 'text-color': '#1d2433', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
             },
             {
                 id: 'cadastral-area-label',

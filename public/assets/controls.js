@@ -1,0 +1,81 @@
+import { map, openParcel, LAND_TYPES } from './app.js';
+
+/* Legend and base-map switch (OpenStreetMap / ČÚZK orthophoto), drawn as one map control. */
+class LegendControl {
+    onAdd() {
+        const container = document.createElement('div');
+        container.className = 'maplibregl-ctrl legend';
+
+        const items = LAND_TYPES.map((type) => {
+            const row = document.createElement('li');
+            const swatch = document.createElement('span');
+            swatch.className = 'swatch';
+            swatch.style.background = type.color;
+            row.append(swatch, document.createTextNode(type.name));
+            return row;
+        });
+        const list = document.createElement('ul');
+        list.append(...items);
+
+        const heading = document.createElement('strong');
+        heading.textContent = 'Druh pozemku';
+
+        const baseMaps = document.createElement('div');
+        baseMaps.className = 'basemaps';
+        for (const [value, label] of [['osm', 'Mapa'], ['ortofoto', 'Ortofoto']]) {
+            const option = document.createElement('label');
+            const radio = Object.assign(document.createElement('input'), {
+                type: 'radio', name: 'basemap', value, checked: value === 'osm',
+            });
+            radio.addEventListener('change', () => {
+                map.setLayoutProperty('osm', 'visibility', value === 'osm' ? 'visible' : 'none');
+                map.setLayoutProperty('ortofoto', 'visibility', value === 'ortofoto' ? 'visible' : 'none');
+            });
+            option.append(radio, document.createTextNode(` ${label}`));
+            baseMaps.append(option);
+        }
+
+        container.append(heading, list, baseMaps);
+        return container;
+    }
+
+    onRemove() {}
+}
+
+map.addControl(new LegendControl(), 'bottom-right');
+
+/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id> */
+let selectedParcel = null;
+
+function writeHash() {
+    const center = map.getCenter();
+    const params = new URLSearchParams({
+        map: `${map.getZoom().toFixed(2)}/${center.lat.toFixed(5)}/${center.lng.toFixed(5)}`,
+    });
+    if (selectedParcel !== null) {
+        params.set('parcel', String(selectedParcel));
+    }
+    history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/')}`);
+}
+
+function readHash() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const [zoom, lat, lon] = (params.get('map') ?? '').split('/').map(Number);
+    if ([zoom, lat, lon].every(Number.isFinite)) {
+        map.jumpTo({ zoom, center: [lon, lat] });
+    }
+    const parcel = params.get('parcel');
+    if (parcel && /^\d+$/.test(parcel)) {
+        openParcel(parcel, { fly: !params.has('map') });
+    }
+}
+
+document.addEventListener('parcel:open', (event) => { selectedParcel = event.detail.id; writeHash(); });
+document.addEventListener('parcel:close', () => { selectedParcel = null; writeHash(); });
+map.on('moveend', writeHash);
+
+if (map.loaded()) {
+    readHash();
+} else {
+    map.once('load', readHash);
+}
