@@ -67,11 +67,25 @@ hledání, metadata) běží proti naimportované databázi. Když data chybí, 
 
 ## Jak to funguje
 
-```
-ČÚZK (RÚIAN VFR, 111 obcí) ──► importer: curl + ogr2ogr (GML) ──► PostGIS: staging ──► db/transform.sql ──► finální tabulky (EPSG:3857)
-                                                                                                                   │
-prohlížeč (MapLibre GL) ◄── Apache: hotová dlaždice z public/tiles/ ◄── jinak PHP: ST_AsMVT ──► uloží do cache ◄────┘
-                        ◄── PHP JSON API: /api/parcels/{id}, /api/search, /api/cadastral-areas, /api/meta
+```mermaid
+flowchart LR
+    subgraph Import["Import (jednou, ~45 s)"]
+        CUZK["ČÚZK<br/>RÚIAN VFR, 111 obcí"] --> IMP["importer<br/>curl + ogr2ogr"]
+        IMP --> STG[("PostGIS<br/>schéma staging")]
+        STG -->|db/transform.sql| DB[("PostGIS<br/>finální tabulky, EPSG:3857")]
+    end
+
+    subgraph Provoz["Za běhu"]
+        WEB["Prohlížeč<br/>MapLibre GL"]
+        AP["Apache<br/>hotová dlaždice z public/tiles/"]
+        PHP["PHP<br/>ST_AsMVT + JSON API"]
+    end
+
+    WEB -->|"/tiles/z/x/y.pbf"| AP
+    AP -->|"dlaždice není v cache"| PHP
+    PHP -->|"uloží do cache"| AP
+    WEB -->|"/api/parcels, /api/search, …"| PHP
+    PHP --> DB
 ```
 
 | Cesta | Co dělá |
