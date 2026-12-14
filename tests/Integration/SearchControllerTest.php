@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Parcely\Tests\Integration;
+
+use Parcely\Controller\SearchController;
+use Parcely\Http\HttpException;
+use Parcely\Http\Request;
+use Parcely\Repository\SearchRepository;
+
+final class SearchControllerTest extends IntegrationTestCase
+{
+    /** @return list<array<string, mixed>> */
+    private function search(array $query): array
+    {
+        $controller = new SearchController(new SearchRepository(self::pdo()));
+        $response = $controller->search(new Request('GET', '/api/search', $query), []);
+        self::assertSame(200, $response->status);
+
+        return json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function testFindsParcelIgnoringAccentsAndCase(): void
+    {
+        $plain = $this->search(['ku' => 'jicin', 'cislo' => '2371']);
+        $accented = $this->search(['ku' => 'Jičín', 'cislo' => '2371']);
+
+        self::assertNotEmpty($plain);
+        self::assertSame($plain, $accented);
+        self::assertSame(659541, $plain[0]['cadastralArea']['kod']);
+        self::assertSame('2371', $plain[0]['number']);
+    }
+
+    public function testBuildingPrefixFindsOnlyBuildingParcels(): void
+    {
+        $results = $this->search(['ku' => '659541', 'cislo' => 'st. 1']);
+
+        self::assertNotEmpty($results);
+        foreach ($results as $result) {
+            self::assertStringStartsWith('st. 1', $result['number']);
+        }
+    }
+
+    public function testSubdivisionNarrowsResults(): void
+    {
+        $all = $this->search(['ku' => '659541', 'cislo' => '1854']);
+        $one = $this->search(['ku' => '659541', 'cislo' => '1854/42']);
+
+        self::assertGreaterThan(1, count($all));
+        self::assertCount(1, $one);
+        self::assertSame('1854/42', $one[0]['number']);
+    }
+
+    public function testNothingFoundIsEmptyList(): void
+    {
+        self::assertSame([], $this->search(['ku' => 'jicin', 'cislo' => '99999']));
+    }
+
+    public function testMissingOrUnreadableNumberIs400(): void
+    {
+        $controller = new SearchController(new SearchRepository(self::pdo()));
+
+        foreach ([['ku' => 'jicin'], ['ku' => 'jicin', 'cislo' => 'abc'], ['cislo' => '1']] as $query) {
+            try {
+                $controller->search(new Request('GET', '/api/search', $query), []);
+                self::fail('Expected HttpException for ' . json_encode($query));
+            } catch (HttpException $e) {
+                self::assertSame([400, 'invalid_query'], [$e->status, $e->errorCode]);
+            }
+        }
+    }
+
+    public function testListsCadastralAreasAlphabetically(): void
+    {
+        $controller = new SearchController(new SearchRepository(self::pdo()));
+        $areas = json_decode($controller->cadastralAreas(new Request('GET', '/', []), [])->body, true);
+
+        self::assertCount(240, $areas);
+        self::assertSame(['kod', 'nazev', 'obec'], array_keys($areas[0]));
+        // Czech alphabet: C < Č < H < Ch
+        $position = array_flip(array_column($areas, 'nazev'));
+        self::assertLessThan($position['Čejkovice u Jičína'], $position['Cidlina']);
+        self::assertLessThan($position['Holín'], $position['Čejkovice u Jičína']);
+        self::assertLessThan($position['Chyjice'], $position['Holín']);
+    }
+}

@@ -6,6 +6,7 @@ namespace Parcely;
 
 use Parcely\Controller\MetaController;
 use Parcely\Controller\ParcelController;
+use Parcely\Controller\SearchController;
 use Parcely\Controller\TileController;
 use Parcely\Http\Request;
 use Parcely\Http\Response;
@@ -13,6 +14,7 @@ use Parcely\Http\Router;
 use Parcely\Infrastructure\Database;
 use Parcely\Infrastructure\TileCache;
 use Parcely\Repository\ParcelRepository;
+use Parcely\Repository\SearchRepository;
 use Parcely\Repository\TileRepository;
 
 /** Composition root: the only place that wires routes to their dependencies. */
@@ -35,6 +37,10 @@ final class App
         ))($r, $p));
 
         $router->get('/api/meta', static fn (Request $r, array $p): Response => (new MetaController($pdo->get()))($r, $p));
+
+        $search = static fn (): SearchController => new SearchController(new SearchRepository($pdo->get()));
+        $router->get('/api/search', static fn (Request $r, array $p): Response => $search()->search($r, $p));
+        $router->get('/api/cadastral-areas', static fn (Request $r, array $p): Response => $search()->cadastralAreas($r, $p));
 
         return $router;
     }

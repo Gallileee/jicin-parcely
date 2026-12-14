@@ -1,0 +1,84 @@
+import { openParcel } from './app.js';
+
+const slot = document.getElementById('search-slot');
+slot.innerHTML = `
+    <form class="search" id="search-form" autocomplete="off">
+        <input id="search-ku" list="search-ku-list" placeholder="Katastrální území" aria-label="Katastrální území" required>
+        <datalist id="search-ku-list"></datalist>
+        <input id="search-number" placeholder="Číslo parcely, např. 1854/42 nebo st. 12" aria-label="Číslo parcely" required>
+        <button type="submit">Najít</button>
+        <div class="search-results" id="search-results" hidden></div>
+    </form>
+`;
+
+const form = document.getElementById('search-form');
+const kuInput = document.getElementById('search-ku');
+const numberInput = document.getElementById('search-number');
+const results = document.getElementById('search-results');
+
+fetch('api/cadastral-areas')
+    .then((response) => response.json())
+    .then((areas) => {
+        const list = document.getElementById('search-ku-list');
+        for (const area of areas) {
+            const option = document.createElement('option');
+            option.value = area.nazev;
+            option.label = area.obec !== area.nazev ? `obec ${area.obec}` : '';
+            list.append(option);
+        }
+    })
+    .catch(() => { /* search still works with typed names */ });
+
+function showMessage(text) {
+    results.replaceChildren(Object.assign(document.createElement('p'), { textContent: text }));
+    results.hidden = false;
+}
+
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const params = new URLSearchParams({ ku: kuInput.value.trim(), cislo: numberInput.value.trim() });
+
+    let found;
+    try {
+        const response = await fetch(`api/search?${params}`);
+        if (response.status === 400) {
+            showMessage('Zadejte katastrální území a číslo parcely, např. 1854/42 nebo st. 12.');
+            return;
+        }
+        if (!response.ok) {
+            throw new Error();
+        }
+        found = await response.json();
+    } catch {
+        showMessage('Hledání se nepodařilo.');
+        return;
+    }
+
+    if (found.length === 0) {
+        showMessage('Parcela nebyla nalezena.');
+        return;
+    }
+    if (found.length === 1) {
+        results.hidden = true;
+        openParcel(found[0].id, { fly: true });
+        return;
+    }
+
+    results.replaceChildren(...found.map((parcel) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `${parcel.number} – k. ú. ${parcel.cadastralArea.nazev}`;
+        button.addEventListener('click', () => {
+            results.hidden = true;
+            openParcel(parcel.id, { fly: true });
+        });
+        return button;
+    }));
+    results.hidden = false;
+});
+
+document.addEventListener('click', (event) => {
+    if (!form.contains(event.target)) {
+        results.hidden = true;
+    }
+});
