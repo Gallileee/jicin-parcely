@@ -1,0 +1,62 @@
+:root {
+    --ink: #1d2433;
+    --muted: #5d6677;
+    --line: #dfe3ea;
+    --bg: #ffffff;
+    --accent: #d1343e;
+    --topbar-h: 52px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+
+.topbar {
+    height: var(--topbar-h);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+}
+.topbar h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+
+.layout { position: relative; height: calc(100% - var(--topbar-h)); }
+#map { position: absolute; inset: 0; }
+
+.panel {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    width: 340px;
+    max-height: calc(100% - 24px);
+    overflow: auto;
+    background: var(--bg);
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(20, 30, 50, .18);
+    padding: 18px 18px 14px;
+    z-index: 2;
+}
+.panel[hidden] { display: none; }
+.panel-close {
+    position: absolute; top: 8px; right: 10px;
+    border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: var(--muted);
+}
+.panel h2 { margin: 0 0 2px; font-size: 22px; }
+.panel .subtitle { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+.panel dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; margin: 0 0 14px; font-size: 14px; }
+.panel dt { color: var(--muted); }
+.panel dd { margin: 0; }
+.panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+.panel ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.panel .cadastre-link {
+    display: inline-block; margin-top: 10px; padding: 8px 12px;
+    background: var(--ink); color: #fff; border-radius: 6px; text-decoration: none; font-size: 14px;
+}
+.panel .error { color: var(--accent); }
+
+@media (max-width: 640px) {
+    .panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 55%; }
+}

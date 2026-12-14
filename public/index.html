@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parcely okresu Jičín</title>
+    <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <h1>Parcely okresu Jičín</h1>
+    <div id="search-slot"></div>
+</header>
+
+<main class="layout">
+    <div id="map" aria-label="Mapa parcel"></div>
+
+    <aside id="panel" class="panel" hidden aria-live="polite">
+        <button type="button" class="panel-close" id="panel-close" aria-label="Zavřít">×</button>
+        <div id="panel-body"></div>
+    </aside>
+</main>
+
+<script src="vendor/maplibre-gl/maplibre-gl.js"></script>
+<script src="assets/app.js" type="module"></script>
+</body>
+</html>

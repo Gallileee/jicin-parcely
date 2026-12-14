@@ -31,10 +31,11 @@ final readonly class TileRepository
     {
         $sql = sprintf(
             'WITH bounds AS (SELECT ST_TileEnvelope(:z, :x, :y) AS env, ST_TileEnvelope(:z, :x, :y, margin => %F) AS clip)
-             SELECT (%s) || (%s) || (%s)',
+             SELECT (%s) || (%s) || (%s) || (%s)',
             self::BUFFER / self::EXTENT,
             $this->municipalityLayer($tile),
             $this->cadastralAreaLayer($tile),
+            $this->cadastralLabelLayer(),
             $this->parcelLayer($tile),
         );
 
@@ -63,6 +64,13 @@ final readonly class TileRepository
 
         return $this->layer('cadastral_areas', 'kod', "SELECT k.kod, k.nazev, {$this->mvtGeom("k.$column")}
             FROM cadastral_areas k, bounds WHERE k.$column && bounds.clip");
+    }
+
+    /** Label points live in exactly one tile, so each area name is drawn once instead of once per tile. */
+    private function cadastralLabelLayer(): string
+    {
+        return $this->layer('cadastral_labels', 'kod', "SELECT k.kod, k.nazev, {$this->mvtGeom('k.label_point')}
+            FROM cadastral_areas k, bounds WHERE k.label_point && bounds.env");
     }
 
     private function parcelLayer(TileCoordinate $tile): string

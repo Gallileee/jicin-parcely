@@ -1,4 +1,8 @@
+DirectoryIndex index.html
+
 RewriteEngine On
+
+RewriteRule ^$ index.html [L]
 
 # Cached tiles and static assets are served directly by Apache; PHP only runs for misses.
 RewriteCond %{REQUEST_FILENAME} !-f

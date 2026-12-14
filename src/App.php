@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Parcely;
 
+use Parcely\Controller\MetaController;
 use Parcely\Controller\ParcelController;
 use Parcely\Controller\TileController;
 use Parcely\Http\Request;
@@ -32,6 +33,8 @@ final class App
         $router->get('/api/parcels/{id}', static fn (Request $r, array $p): Response => (new ParcelController(
             new ParcelRepository($pdo->get()),
         ))($r, $p));
+
+        $router->get('/api/meta', static fn (Request $r, array $p): Response => (new MetaController($pdo->get()))($r, $p));
 
         return $router;
     }

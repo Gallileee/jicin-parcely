@@ -21,9 +21,10 @@ FROM staging.obce,
 WHERE okreskod = 3604 AND originalnihranice IS NOT NULL
 ORDER BY kod;
 
-INSERT INTO cadastral_areas (kod, nazev, nazev_search, obec_kod, geom, geom_simple)
+INSERT INTO cadastral_areas (kod, nazev, nazev_search, obec_kod, geom, geom_simple, label_point)
 SELECT DISTINCT ON (ku.kod)
-       ku.kod, ku.nazev, lower(unaccent(ku.nazev)), ku.obeckod, g, ST_Multi(ST_SimplifyPreserveTopology(g, 50))
+       ku.kod, ku.nazev, lower(unaccent(ku.nazev)), ku.obeckod, g, ST_Multi(ST_SimplifyPreserveTopology(g, 50)),
+       ST_PointOnSurface(g)
 FROM staging.katastralniuzemi ku
 JOIN municipalities m ON m.kod = ku.obeckod,
      LATERAL (SELECT ST_Multi(ST_MakeValid(ST_Transform(ku.originalnihranice, 3857))) AS g) t

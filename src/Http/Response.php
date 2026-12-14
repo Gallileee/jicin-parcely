@@ -32,6 +32,11 @@ final readonly class Response
         return new self($status, '', []);
     }
 
+    public function withHeader(string $name, string $value): self
+    {
+        return new self($this->status, $this->body, [$name => $value] + $this->headers);
+    }
+
     public function send(): void
     {
         http_response_code($this->status);

@@ -25,7 +25,8 @@ CREATE TABLE cadastral_areas (
     nazev_search text NOT NULL, -- lower(unaccent(nazev)) for accent-insensitive search
     obec_kod     integer NOT NULL REFERENCES municipalities (kod),
     geom         geometry(MultiPolygon, 3857) NOT NULL,
-    geom_simple  geometry(MultiPolygon, 3857) NOT NULL
+    geom_simple  geometry(MultiPolygon, 3857) NOT NULL,
+    label_point  geometry(Point, 3857) NOT NULL -- one label per area, independent of tile boundaries
 );
 
 CREATE TABLE parcels (
