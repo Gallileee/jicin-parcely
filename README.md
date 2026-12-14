@@ -49,8 +49,8 @@ docker compose exec -u www-data app php bin/warm-tiles.php --clear
 
 Pak otevřete **http://localhost:8080**.
 
-Import i generování dlaždic se dají kdykoli spustit znovu. Stažené soubory se znovu nestahují a tabulky se
-postaví od nuly. Data k jinému datu: `VFR_DATE=20261031 docker compose --profile tools run --rm importer`
+Import i generování dlaždic se dají kdykoli spustit znovu. Stažené soubory se znovu nestahují, tabulky se
+postaví od nuly a import na konci smaže cache dlaždic, aby se nezobrazovala stará data. Data k jinému datu: `VFR_DATE=20261031 docker compose --profile tools run --rm importer`
 (vždy poslední den měsíce).
 
 Krok 4 je jen optimalizace. Bez něj aplikace funguje taky, jen se každá dlaždice při prvním zobrazení
@@ -157,7 +157,7 @@ Do adresy dlaždic se přidává verze importu (`?v=`), takže po novém importu
 **Čisté PHP bez frameworku.** Zadání ho preferuje a pro pět endpointů by framework přidal víc kódu, než ušetří.
 Aby kód zůstal čitelný: `declare(strict_types=1)`, malé třídy s jednou odpovědností, žádný globální stav,
 jediný composition root (`App`), prepared statements, chyby jako JSON se stabilním kódem (`invalid_tile`,
-`parcel_not_found`…). Když nejede databáze, API vrátí 503 a nevypíše interní detaily. Spojení s DB se
+`parcel_not_found`…). Když nejede databáze, API vrátí 503 (jen při chybě spojení; ostatní chyby DB jsou 500) a nevypíše interní detaily. Spojení s DB se
 otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepotřebují.
 
 **Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří tři malé
