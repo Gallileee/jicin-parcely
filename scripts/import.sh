@@ -59,4 +59,4 @@ psql_run -c "VACUUM ANALYZE;"
 echo "==> Checking the result"
 psql_run -f /db/check.sql
 
-echo "==> Done in $(( $(date +%s) - started )) s. Next: docker compose exec app php bin/warm-tiles.php --clear"
+echo "==> Done in $(( $(date +%s) - started )) s. Next: docker compose exec -u www-data app php bin/warm-tiles.php --clear"
