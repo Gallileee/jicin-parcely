@@ -68,22 +68,13 @@ hledání, metadata) běží proti naimportované databázi. Když data chybí, 
 ## Jak to funguje
 
 ```mermaid
-flowchart TB
-    subgraph Import["Import – jednou, cca 45 s"]
-        direction LR
-        CUZK["ČÚZK<br/>RÚIAN VFR, 111 obcí"] --> IMP["importer<br/>curl + ogr2ogr"] --> STG[("PostGIS<br/>staging")]
-    end
-
-    STG -->|db/transform.sql| DB[("PostGIS – finální tabulky<br/>parcely, KÚ, obce, stavby")]
-
-    subgraph Provoz["Za běhu"]
-        direction LR
-        WEB["Prohlížeč<br/>MapLibre GL"] -->|dlaždice| AP["Apache<br/>hotová dlaždice z public/tiles/"]
-        AP -->|není v cache| PHP["PHP<br/>ST_AsMVT + JSON API"]
-        WEB -->|/api/…| PHP
-    end
-
-    PHP <--> DB
+flowchart LR
+    CUZK["ČÚZK<br/>RÚIAN VFR"] -->|"import, jednou"| IMP["importer<br/>curl + ogr2ogr<br/>+ transform.sql"]
+    IMP --> DB[("PostGIS")]
+    WEB["Prohlížeč<br/>MapLibre GL"] -->|dlaždice| AP["Apache<br/>cache public/tiles/"]
+    AP -->|není v cache| PHP["PHP<br/>ST_AsMVT, JSON API"]
+    WEB -->|"/api/…"| PHP
+    PHP --> DB
 ```
 
 | Cesta | Co dělá |
