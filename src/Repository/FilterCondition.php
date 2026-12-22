@@ -41,6 +41,14 @@ final readonly class FilterCondition
         if ($filter->protection !== null) {
             $conditions[] = self::PROTECTION_SQL[$filter->protection];
         }
+        if ($filter->municipality !== null) {
+            $conditions[] = 'p.ku_kod IN (SELECT kod FROM cadastral_areas WHERE obec_kod = :obec)';
+            $params['obec'] = $filter->municipality;
+        }
+        if ($filter->cadastralArea !== null) {
+            $conditions[] = 'p.ku_kod = :ku';
+            $params['ku'] = $filter->cadastralArea;
+        }
 
         $this->sql = implode(' AND ', $conditions);
         $this->params = $params;

@@ -45,7 +45,7 @@ class LegendControl {
 
 map.addControl(new LegendControl(), 'bottom-right');
 
-/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type> */
+/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type>&obec=<code> (or ku=<code>) */
 let selectedParcel = null;
 
 function writeHash() {
@@ -62,9 +62,10 @@ function writeHash() {
     history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/').replace(/%2C/g, ',')}`);
 }
 
-function readHash() {
+async function readHash() {
     const params = new URLSearchParams(location.hash.slice(1));
-    restoreFilter(params);
+    // A restored area moves the map to itself; the view or the parcel from the URL, set below, wins over that.
+    await restoreFilter(params);
     const [zoom, lat, lon] = (params.get('map') ?? '').split('/').map(Number);
     if ([zoom, lat, lon].every(Number.isFinite)) {
         map.jumpTo({ zoom, center: [lon, lat] });

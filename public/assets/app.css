@@ -109,7 +109,10 @@ html, body { margin: 0; height: 100%; }
     width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--bg); color: var(--ink); font: inherit;
 }
-.filter-result:empty { display: none; }
+.filter-result:empty, .area-choice:empty { display: none; }
+.area-choice { display: grid; gap: 6px; }
+.area-choice p { margin: 0; }
+.area-choice button { white-space: normal; text-align: left; }
 .filter-result p { margin: 0 0 6px; }
 .filter-actions { display: flex; gap: 8px; }
 .filter .button[hidden] { display: none; }

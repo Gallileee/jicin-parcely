@@ -12,7 +12,7 @@ use Parcely\Http\Request;
 use Parcely\Http\Response;
 use Parcely\Repository\FilterRepository;
 
-/** Both endpoints take the same parameters: druh=<codes>&min_vymera=<m²>&ochrana=<zpf|mimo_zpf|bez_dalsi> */
+/** Both endpoints take the same parameters: druh=<codes>&min_vymera=<m²>&ochrana=<zpf|mimo_zpf|bez_dalsi>&obec=<code>&ku=<code> */
 final readonly class FilterController
 {
     private const CSV_HEADER = [

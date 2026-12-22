@@ -62,18 +62,35 @@ final readonly class SearchRepository
         ], $statement->fetchAll());
     }
 
-    /** @return list<array{kod: int, nazev: string, obec: string}> sorted by Czech alphabet */
-    public function cadastralAreas(): array
+    /**
+     * Municipalities and cadastral areas in one list, sorted by Czech alphabet. `bounds` is
+     * [west, south, east, north] in degrees, so the map can move to the area.
+     *
+     * @return list<array{typ: string, kod: int, nazev: string, obec: string, bounds: list<float>}>
+     */
+    public function areas(): array
     {
-        $rows = $this->pdo->query(
-            'SELECT k.kod, k.nazev, m.nazev AS obec
-             FROM cadastral_areas k JOIN municipalities m ON m.kod = k.obec_kod
-             ORDER BY k.nazev COLLATE "cs-CZ-x-icu", k.kod'
-        )->fetchAll();
+        $rows = $this->pdo->query(<<<'SQL'
+            SELECT typ, kod, nazev, obec, ST_XMin(box) AS west, ST_YMin(box) AS south, ST_XMax(box) AS east, ST_YMax(box) AS north
+            FROM (
+                SELECT 'obec' AS typ, kod, nazev, nazev AS obec, ST_Transform(ST_Envelope(geom), 4326) AS box
+                FROM municipalities
+                UNION ALL
+                SELECT 'ku', k.kod, k.nazev, m.nazev, ST_Transform(ST_Envelope(k.geom), 4326)
+                FROM cadastral_areas k JOIN municipalities m ON m.kod = k.obec_kod
+            ) areas
+            ORDER BY nazev COLLATE "cs-CZ-x-icu", typ DESC, kod
+            SQL)->fetchAll();
 
-        return array_map(
-            static fn (array $row): array => ['kod' => (int) $row['kod'], 'nazev' => $row['nazev'], 'obec' => $row['obec']],
-            $rows,
-        );
+        return array_map(static fn (array $row): array => [
+            'typ' => $row['typ'],
+            'kod' => (int) $row['kod'],
+            'nazev' => $row['nazev'],
+            'obec' => $row['obec'],
+            'bounds' => array_map(
+                static fn (string $side): float => round((float) $row[$side], 5),
+                ['west', 'south', 'east', 'north'],
+            ),
+        ], $rows);
     }
 }

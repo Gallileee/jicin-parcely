@@ -1,17 +1,30 @@
 import { map, numberFormat, tileUrl, LAND_TYPES } from './app.js';
+import { areasLoaded } from './search.js';
 
 /* Filter form. The server filters the tiles, the count and the CSV by the same parameters. */
-const PARAMS = ['druh', 'min_vymera', 'ochrana'];
+const PARAMS = ['druh', 'min_vymera', 'ochrana', 'obec', 'ku'];
 const M2_PER_HA = 10000;
 const FIRST_PARCEL_ZOOM = 10;
 
 const form = document.getElementById('filter-form');
-const { druh, vymera, ochrana } = form.elements;
+const { druh, vymera, ochrana, oblast } = form.elements;
 const toggle = document.getElementById('filter-toggle');
 const result = document.getElementById('filter-result');
 const exportLink = document.getElementById('filter-export');
+const areaChoice = document.getElementById('filter-area-choice');
 
 druh.append(...LAND_TYPES.map((type) => new Option(type.name, type.codes.join(','))));
+
+/* The label tells apart a municipality and a cadastral area of the same name, e.g. Jičín. */
+let areas = [];
+const areasReady = areasLoaded.then((loaded) => {
+    areas = loaded.map((area) => ({
+        ...area,
+        label: area.typ === 'obec' ? `${area.nazev} (obec)` : `${area.nazev} (k. ú., obec ${area.obec})`,
+    }));
+    document.getElementById('filter-area-list').append(...areas.map((area) => new Option('', area.label)));
+    oblast.disabled = false;
+});
 
 let active = new URLSearchParams();
 let summary = null;
@@ -22,8 +35,56 @@ export function filterParams() {
     return active;
 }
 
-/** Fills the form from a shared URL. Values the form does not know are dropped. */
-export function restoreFilter(params) {
+/** Lower case without diacritics, so "jicin" finds Jičín (the server does the same for the search). */
+function fold(text) {
+    return text.trim().normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
+}
+
+/** Areas with the typed name; a whole label, as offered by the list, always means just one. */
+function findAreas(text) {
+    const typed = fold(text);
+    const exact = areas.filter((area) => fold(area.label) === typed);
+    return exact.length > 0 ? exact : areas.filter((area) => fold(area.nazev) === typed);
+}
+
+/** Checks the area field. An unknown name, or a name of more areas, has to be settled before filtering. */
+function settleArea() {
+    areaChoice.replaceChildren();
+    if (oblast.value.trim() === '') {
+        return true;
+    }
+    const found = findAreas(oblast.value);
+    if (found.length === 1) {
+        oblast.value = found[0].label;
+        return true;
+    }
+
+    const message = document.createElement('p');
+    message.textContent = 'V okrese není obec ani katastrální území tohoto názvu.';
+    if (areas.length === 0) {
+        message.textContent = 'Seznam obcí se nepodařilo načíst. Zkuste obnovit stránku.';
+    } else if (found.length > 1) {
+        message.textContent = 'Název má víc oblastí, vyberte jednu:';
+    }
+    areaChoice.append(message, ...found.map((area) => {
+        const button = Object.assign(document.createElement('button'), { type: 'button', textContent: area.label });
+        button.addEventListener('click', () => {
+            oblast.value = area.label;
+            applyFilter();
+        });
+        return button;
+    }));
+    toggle.parentElement.open = true; // a shared URL can bring here a closed panel
+    return false;
+}
+
+/** Fills the form from a shared URL. Values the form does not know are dropped; an unknown area is reported. */
+export async function restoreFilter(params) {
+    const areaCode = params.get('obec') ?? params.get('ku');
+    if (areaCode) {
+        await areasReady;
+        oblast.value = areas.find((area) => params.get(area.typ) === String(area.kod))?.label ?? areaCode;
+    }
     druh.value = params.get('druh') ?? '';
     ochrana.value = params.get('ochrana') ?? '';
     vymera.value = params.has('min_vymera') ? String(Number(params.get('min_vymera')) / M2_PER_HA) : '';
@@ -43,23 +104,41 @@ function readForm() {
     if (ochrana.value) {
         params.set('ochrana', ochrana.value);
     }
+    const [area] = findAreas(oblast.value);
+    if (area) {
+        params.set(area.typ, String(area.kod));
+    }
     return params;
 }
 
+/**
+ * Switches the map to the tiles of the filter in use by replacing their source. Its setTiles() is not enough:
+ * tiles still on their way would come from the previous filter and stay on the map.
+ */
+function updateTiles() {
+    const style = map.getStyle();
+    style.sources.parcely.tiles = [tileUrl(active)];
+    map.setStyle(style); // MapLibre compares the styles and changes only this source and its layers
+}
+
 async function applyFilter() {
-    if (!form.reportValidity()) {
+    if (!settleArea() || !form.reportValidity()) {
         return;
     }
     const params = readForm();
     if (params.toString() === active.toString()) {
         return;
     }
+    const [area] = findAreas(oblast.value);
+    if (area && active.get(area.typ) !== String(area.kod)) {
+        map.fitBounds(area.bounds, { padding: 40 });
+    }
     active = params;
     summary = null;
     currentRequest?.abort();
     exportLink.hidden = true;
     toggle.classList.toggle('active', active.size > 0);
-    map.getSource('parcely').setTiles([tileUrl(active)]);
+    updateTiles();
     document.dispatchEvent(new CustomEvent('filter:change'));
 
     if (active.size === 0) {
@@ -85,19 +164,20 @@ async function applyFilter() {
     }
 }
 
-/** The count is for the whole district; far zooms draw only bigger parcels, so say how many are on the map. */
+/** The count is for the whole district or the chosen area; far zooms draw only bigger parcels, so say how many are on the map. */
 function showResult() {
     if (summary === null) {
         return;
     }
+    const place = active.has('obec') || active.has('ku') ? 'Ve vybrané oblasti' : 'V okrese';
     if (summary.count === 0) {
-        result.textContent = 'V okrese nevyhovuje žádná parcela.'
+        result.textContent = place + ' nevyhovuje žádná parcela.'
             + (ochrana.value === 'mimo_zpf' ? ' Orná půda, zahrady, sady, vinice a louky mají v datech ochranu ZPF vždy.' : '');
         return;
     }
 
     const hectares = numberFormat.format(Math.round(summary.area_m2 / 100) / 100);
-    const lines = [`V okrese vyhovuje parcel: ${numberFormat.format(summary.count)} (${hectares} ha).`];
+    const lines = [`${place} vyhovuje parcel: ${numberFormat.format(summary.count)} (${hectares} ha).`];
 
     const zoom = Math.floor(map.getZoom());
     const drawn = summary.drawnAtZoom[zoom] ?? summary.count;

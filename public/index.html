@@ -14,6 +14,11 @@
     <details class="filter">
         <summary id="filter-toggle">Filtr</summary>
         <form id="filter-form" autocomplete="off">
+            <label>Obec nebo katastrální území
+                <input name="oblast" list="filter-area-list" placeholder="celý okres" disabled>
+            </label>
+            <datalist id="filter-area-list"></datalist>
+            <div id="filter-area-choice" class="area-choice" aria-live="polite"></div>
             <label>Druh pozemku
                 <select name="druh"><option value="">všechny</option></select>
             </label>

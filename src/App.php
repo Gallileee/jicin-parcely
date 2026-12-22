@@ -44,7 +44,7 @@ final class App
 
         $search = static fn (): SearchController => new SearchController(new SearchRepository($pdo->get()));
         $router->get('/api/search', static fn (Request $r, array $p): Response => $search()->search($r, $p));
-        $router->get('/api/cadastral-areas', static fn (Request $r, array $p): Response => $search()->cadastralAreas($r, $p));
+        $router->get('/api/areas', static fn (Request $r, array $p): Response => $search()->areas($r, $p));
 
         $filter = static fn (): FilterController => new FilterController(new FilterRepository($pdo->get()));
         $router->get('/api/filter', static fn (Request $r, array $p): Response => $filter()->summary($r, $p));

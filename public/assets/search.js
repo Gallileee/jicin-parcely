@@ -16,18 +16,20 @@ const kuInput = document.getElementById('search-ku');
 const numberInput = document.getElementById('search-number');
 const results = document.getElementById('search-results');
 
-fetch('api/cadastral-areas')
-    .then((response) => response.json())
-    .then((areas) => {
-        const list = document.getElementById('search-ku-list');
-        for (const area of areas) {
-            const option = document.createElement('option');
-            option.value = area.nazev;
-            option.label = area.obec !== area.nazev ? `obec ${area.obec}` : '';
-            list.append(option);
-        }
-    })
-    .catch(() => { /* search still works with typed names */ });
+/** Municipalities and cadastral areas of the district; the filter uses them too. Empty when loading fails. */
+export const areasLoaded = fetch('api/areas')
+    .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+    .catch(() => []); // search still works with typed names
+
+areasLoaded.then((areas) => {
+    const list = document.getElementById('search-ku-list');
+    for (const area of areas.filter(({ typ }) => typ === 'ku')) {
+        const option = document.createElement('option');
+        option.value = area.nazev;
+        option.label = area.obec !== area.nazev ? `obec ${area.obec}` : '';
+        list.append(option);
+    }
+});
 
 function showMessage(text) {
     results.replaceChildren(Object.assign(document.createElement('p'), { textContent: text }));

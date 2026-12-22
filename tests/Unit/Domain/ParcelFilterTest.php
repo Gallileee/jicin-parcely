@@ -20,9 +20,12 @@ final class ParcelFilterTest extends TestCase
 
     public function testReadsAllParameters(): void
     {
-        $filter = self::filter(['druh' => '7,8', 'min_vymera' => '20000', 'ochrana' => 'mimo_zpf']);
+        $filter = self::filter([
+            'druh' => '7,8', 'min_vymera' => '20000', 'ochrana' => 'mimo_zpf', 'obec' => '572659', 'ku' => '659541',
+        ]);
 
         self::assertSame([[7, 8], 20000, 'mimo_zpf'], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
+        self::assertSame([572659, 659541], [$filter->municipality, $filter->cadastralArea]);
     }
 
     public function testMissingParametersDoNotFilter(): void
@@ -30,6 +33,7 @@ final class ParcelFilterTest extends TestCase
         $filter = self::filter([]);
 
         self::assertSame([null, null, null], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
+        self::assertSame([null, null], [$filter->municipality, $filter->cadastralArea]);
     }
 
     /** @return iterable<string, array{array<string, string>}> */
@@ -45,6 +49,9 @@ final class ParcelFilterTest extends TestCase
         yield 'area over the integer range' => [['min_vymera' => '99999999999']];
         yield 'trailing newline' => [['min_vymera' => "20000\n"]];
         yield 'unknown protection' => [['ochrana' => 'neco']];
+        yield 'municipality by name' => [['obec' => 'Jičín']];
+        yield 'cadastral area with too many digits' => [['ku' => '6595410']];
+        yield 'empty municipality' => [['obec' => '']];
     }
 
     /** @param array<string, string> $query */

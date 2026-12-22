@@ -18,21 +18,27 @@ final readonly class ParcelFilter
         public ?array $landTypes,
         public ?int $minAreaM2,
         public ?string $protection,
+        public ?int $municipality,
+        public ?int $cadastralArea,
     ) {
     }
 
-    /** Reads `druh` (codes separated by commas), `min_vymera` (m²) and `ochrana`. */
+    /** Reads `druh` (codes separated by commas), `min_vymera` (m²), `ochrana`, `obec` and `ku` (RÚIAN codes). */
     public static function fromRequest(Request $request): self
     {
         $landTypes = $request->query('druh');
         $minArea = $request->query('min_vymera');
         $protection = $request->query('ochrana');
+        $municipality = $request->query('obec');
+        $cadastralArea = $request->query('ku');
 
         // The D modifier stops "$" from accepting a trailing newline.
         if (
             ($landTypes !== null && preg_match('~^\d{1,2}(,\d{1,2}){0,9}$~D', $landTypes) !== 1)
             || ($minArea !== null && preg_match('~^\d{1,9}$~D', $minArea) !== 1)
             || ($protection !== null && !in_array($protection, self::PROTECTIONS, true))
+            || ($municipality !== null && preg_match('~^\d{6}$~D', $municipality) !== 1)
+            || ($cadastralArea !== null && preg_match('~^\d{6}$~D', $cadastralArea) !== 1)
         ) {
             throw new HttpException(400, 'invalid_filter');
         }
@@ -41,6 +47,8 @@ final readonly class ParcelFilter
             $landTypes !== null ? array_map('intval', explode(',', $landTypes)) : null,
             $minArea !== null ? (int) $minArea : null,
             $protection,
+            $municipality !== null ? (int) $municipality : null,
+            $cadastralArea !== null ? (int) $cadastralArea : null,
         );
     }
 }
