@@ -79,6 +79,20 @@ V GitHub Actions (`.github/workflows/tests.yml`) běží obojí v tomtéž Docke
 `tests/fixture/data.sql`: 160 skutečných parcel z Jičína a zjednodušené hranice všech obcí a KÚ. Výřez vytvořil
 dotaz `tests/fixture/extract.sql`. Nahrává se do samostatné databáze `parcely_test`, protože `db/schema.sql` tabulky maže.
 
+**Testy v prohlížeči** (Playwright, složka `e2e/`) projdou klik na parcelu, hledání, filtr, export, sdílený odkaz a šířku
+375 px. Jako jediné potřebují Node.js (22 nebo novější), aplikace sama ne. Běží nad stejným výřezem dat ve vlastním kontejneru
+`app-e2e` (port 8081), takže se nedotknou naimportovaných dat ani jejich dlaždic:
+
+```bash
+docker compose exec -T db createdb -U parcely parcely_test
+cat db/schema.sql tests/fixture/data.sql | docker compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U parcely -d parcely_test
+docker compose --profile e2e up -d --wait app-e2e
+cd e2e && npm ci && npx playwright install chromium && npm test
+```
+
+První dva příkazy stačí jednou. Ve Windows je spusťte v Git Bash, PowerShell by při přesměrování pokazil diakritiku.
+Místo `playwright install` jde použít nainstalovaný Edge: `E2E_CHANNEL=msedge npm test`.
+
 ## Jak to funguje
 
 ```mermaid
@@ -119,6 +133,7 @@ bin/warm-tiles.php        předgenerování cache pro bbox okresu, vypíše stat
 scripts/import.sh         stažení a import dat (běží v kontejneru importer)
 db/schema.sql, transform.sql, check.sql   finální schéma, transformace ze staging, kontrola výsledku
 tests/Unit, tests/Integration             PHPUnit (tests/fixture = data pro CI)
+e2e/                      testy v prohlížeči (Playwright); jediné místo s npm
 ```
 
 ## Zápisník
@@ -208,6 +223,11 @@ otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepot
 **Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří čtyři malé
 ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 
+**Testy mapy bez porovnávání pixelů.** Mapa se kreslí na canvas, takže v HTML žádné parcely nejsou. Test si proto v prohlížeči
+naimportuje stejný modul `app.js` jako stránka, dostane tutéž mapu a zeptá se jí, které parcely právě kreslí
+(`queryRenderedFeatures`). Kliká skutečnou myší na místo, které mapa spočítá ze souřadnic parcely. Podkladová mapa
+a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na internetu.
+
 ### Co mě překvapilo
 
 - **„Orná půda nad 2 ha mimo ZPF“ v datech neexistuje.** Všech 65 662 parcel orné půdy má ochranu „zemědělský půdní
@@ -242,7 +262,6 @@ ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 - Generalizace s topologií (`ST_CoverageSimplify` z PostGIS 3.6), aby mezi zjednodušenými sousedními
   parcelami na malých zoomech nevznikaly mezery.
 - Hostování (např. jeden VPS s Docker Compose) a pravidelný import v CI (testy tam už běží).
-- E2E testy frontendu (Playwright) místo ručního ověření v prohlížeči.
 
 ### Čas
 
