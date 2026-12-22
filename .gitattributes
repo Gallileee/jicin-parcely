@@ -2,3 +2,4 @@
 *.png binary
 *.pbf binary
 *.zip binary
+tests/fixture/data.sql linguist-generated
