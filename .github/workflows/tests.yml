@@ -41,5 +41,5 @@ jobs:
         working-directory: e2e
         run: |
           npm ci
-          npx playwright install --with-deps --only-shell chromium
+          npx playwright install --only-shell chromium
           npm test
