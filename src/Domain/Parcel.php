@@ -7,7 +7,7 @@ namespace Parcely\Domain;
 /** Everything the detail panel shows about one parcel. */
 final readonly class Parcel
 {
-    private const CADASTRE_URL = 'https://nahlizenidokn.cuzk.cz/ZobrazObjekt.aspx?typ=parcela&id=%d';
+    public const CADASTRE_URL = 'https://nahlizenidokn.cuzk.cz/ZobrazObjekt.aspx?typ=parcela&id=%d';
 
     /**
      * @param array{kod: int, nazev: string}       $cadastralArea

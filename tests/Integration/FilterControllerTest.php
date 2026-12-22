@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Parcely\Tests\Integration;
+
+use Parcely\Controller\FilterController;
+use Parcely\Domain\ParcelFilter;
+use Parcely\Domain\TileCoordinate;
+use Parcely\Http\Request;
+use Parcely\Repository\FilterRepository;
+use Parcely\Repository\TileRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class FilterControllerTest extends IntegrationTestCase
+{
+    private const ARABLE = ['druh' => '2', 'min_vymera' => '20000'];
+
+    private function controller(): FilterController
+    {
+        return new FilterController(new FilterRepository(self::pdo()));
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return array<string, mixed>
+     */
+    private function summary(array $query): array
+    {
+        $response = $this->controller()->summary(new Request('GET', '/api/filter', $query), []);
+
+        return json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return list<list<string>> rows without the header
+     */
+    private function exportRows(array $query): array
+    {
+        $response = $this->controller()->export(new Request('GET', '/api/filter.csv', $query), []);
+        ob_start();
+        $response->send();
+        $lines = explode("\r\n", rtrim((string) ob_get_clean(), "\r\n"));
+
+        return array_map(static fn (string $line): array => str_getcsv($line, ';', escape: ''), array_slice($lines, 1));
+    }
+
+    /** @return iterable<string, array{array<string, string>, string}> */
+    public static function filters(): iterable
+    {
+        yield 'land type and area' => [self::ARABLE, 'druh_pozemku_kod = 2 AND vymera >= 20000'];
+        yield 'several land types' => [['druh' => '10,11'], 'druh_pozemku_kod IN (10, 11)'];
+        yield 'in ZPF' => [['ochrana' => 'zpf'], '27 IN (SELECT unnest(ochrana_kody))'];
+        yield 'outside ZPF, no protection at all included' => [['ochrana' => 'mimo_zpf'], '27 NOT IN (SELECT unnest(ochrana_kody))'];
+        yield 'nothing beyond ZPF and forest' => [
+            ['ochrana' => 'bez_dalsi'],
+            'NOT EXISTS (SELECT 1 FROM unnest(ochrana_kody) k WHERE k NOT IN (26, 27, 36, 37))',
+        ];
+    }
+
+    /** @param array<string, string> $query */
+    #[DataProvider('filters')]
+    public function testCountsMatchingParcels(array $query, string $where): void
+    {
+        $expected = self::pdo()->query("SELECT count(*), sum(vymera) FROM parcels WHERE $where")->fetch(\PDO::FETCH_NUM);
+        $summary = $this->summary($query);
+
+        self::assertGreaterThan(0, $summary['count']);
+        self::assertSame(array_map('intval', $expected), [$summary['count'], $summary['area_m2']]);
+    }
+
+    public function testArableLandIsAlwaysInZpf(): void
+    {
+        self::assertSame(0, $this->summary(self::ARABLE + ['ochrana' => 'mimo_zpf'])['count']);
+        self::assertSame([], $this->exportRows(self::ARABLE + ['ochrana' => 'mimo_zpf']));
+    }
+
+    public function testExportHasTheCountedParcelsLargestFirst(): void
+    {
+        $rows = $this->exportRows(self::ARABLE);
+        $areas = array_map('intval', array_column($rows, 7));
+        $sorted = $areas;
+        rsort($sorted);
+
+        self::assertCount($this->summary(self::ARABLE)['count'], $rows);
+        self::assertSame($sorted, $areas);
+        self::assertGreaterThanOrEqual(20000, min($areas));
+        self::assertSame(['orná půda'], array_values(array_unique(array_column($rows, 8))));
+    }
+
+    /** The map must show exactly as many parcels as the summary promises for that zoom. */
+    public function testSummaryAgreesWithTiles(): void
+    {
+        $drawn = $this->summary(self::ARABLE)['drawnAtZoom'];
+        $statement = self::pdo()->query(
+            'SELECT zoom, count(*) FROM parcels_generalized JOIN parcels p USING (id)
+             WHERE p.druh_pozemku_kod = 2 AND p.vymera >= 20000 GROUP BY zoom'
+        );
+
+        self::assertSame([10, 11, 12, 13, 14], array_keys($drawn));
+        foreach ($statement->fetchAll(\PDO::FETCH_KEY_PAIR) as $zoom => $count) {
+            self::assertSame((int) $count, $drawn[$zoom], "zoom $zoom");
+        }
+    }
+
+    public function testFilteredTilesHoldOnlyMatchingParcels(): void
+    {
+        $tiles = new TileRepository(self::pdo());
+        $nothing = ParcelFilter::fromRequest(new Request('GET', '/', self::ARABLE + ['ochrana' => 'mimo_zpf']));
+        $everything = ParcelFilter::fromRequest(new Request('GET', '/', []));
+
+        foreach ([8, 10, 13, 15] as $zoom) {
+            $tile = TileCoordinate::fromStrings(...self::tileAt(15.3517, 50.4372, $zoom));
+            $full = $tiles->render($tile);
+
+            self::assertSame(strlen($full), strlen($tiles->render($tile, $everything)), "zoom $zoom");
+            if ($zoom >= TileRepository::MIN_PARCEL_ZOOM) {
+                self::assertStringContainsString('parcels', $full);
+                self::assertStringNotContainsString('parcels', $tiles->render($tile, $nothing), "zoom $zoom");
+            }
+        }
+    }
+}

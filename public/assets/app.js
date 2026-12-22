@@ -11,6 +11,14 @@ const meta = await fetch('api/meta')
     .catch(() => ({ dataDate: null, tileVersion: String(Date.now()) }));
 const dataDate = meta.dataDate ? new Date(meta.dataDate).toLocaleDateString('cs-CZ') : null;
 
+/** Tile URL for the map source. Filtered tiles are cut on request, the others come from the cache. */
+export function tileUrl(filter = new URLSearchParams()) {
+    const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+    const params = new URLSearchParams(filter);
+    params.set('v', meta.tileVersion);
+    return `${base}tiles/${filter.size > 0 ? 'filtered/' : ''}{z}/{x}/{y}.pbf?${params}`;
+}
+
 /** Land types (druh pozemku, code list SC_D_POZEMKU) and their colors; same order in the legend. */
 export const LAND_TYPES = [
     { codes: [2], name: 'orná půda', color: '#e9c46a' },
@@ -43,7 +51,7 @@ const map = new maplibregl.Map({
             },
             parcely: {
                 type: 'vector',
-                tiles: [`${location.origin}${location.pathname.replace(/[^/]*$/, '')}tiles/{z}/{x}/{y}.pbf?v=${meta.tileVersion}`],
+                tiles: [tileUrl()],
                 minzoom: 8,
                 // z15 tiles already carry every parcel in full detail; deeper zooms reuse them.
                 maxzoom: 15,
@@ -142,7 +150,7 @@ function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-const numberFormat = new Intl.NumberFormat('cs-CZ');
+export const numberFormat = new Intl.NumberFormat('cs-CZ');
 
 function renderParcel(p) {
     const rows = [
