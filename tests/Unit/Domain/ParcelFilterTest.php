@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Parcely\Tests\Unit\Domain;
+
+use Parcely\Domain\ParcelFilter;
+use Parcely\Http\HttpException;
+use Parcely\Http\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class ParcelFilterTest extends TestCase
+{
+    /** @param array<string, mixed> $query */
+    private static function filter(array $query): ParcelFilter
+    {
+        return ParcelFilter::fromRequest(new Request('GET', '/api/filter', $query));
+    }
+
+    public function testReadsAllParameters(): void
+    {
+        $filter = self::filter(['druh' => '7,8', 'min_vymera' => '20000', 'ochrana' => 'mimo_zpf']);
+
+        self::assertSame([[7, 8], 20000, 'mimo_zpf'], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
+    }
+
+    public function testMissingParametersDoNotFilter(): void
+    {
+        $filter = self::filter([]);
+
+        self::assertSame([null, null, null], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function invalidQueries(): iterable
+    {
+        yield 'land type is not a number' => [['druh' => 'orná']];
+        yield 'SQL in land type' => [['druh' => '2} OR 1=1']];
+        yield 'trailing comma' => [['druh' => '2,']];
+        yield 'too many land types' => [['druh' => implode(',', range(1, 11))]];
+        yield 'empty value' => [['druh' => '']];
+        yield 'negative area' => [['min_vymera' => '-1']];
+        yield 'fraction' => [['min_vymera' => '1.5']];
+        yield 'area over the integer range' => [['min_vymera' => '99999999999']];
+        yield 'trailing newline' => [['min_vymera' => "20000\n"]];
+        yield 'unknown protection' => [['ochrana' => 'neco']];
+    }
+
+    /** @param array<string, string> $query */
+    #[DataProvider('invalidQueries')]
+    public function testRejectsInvalidQuery(array $query): void
+    {
+        $this->expectExceptionObject(new HttpException(400, 'invalid_filter'));
+        self::filter($query);
+    }
+}

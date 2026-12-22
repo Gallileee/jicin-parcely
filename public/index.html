@@ -11,6 +11,30 @@
 <header class="topbar">
     <h1>Parcely okresu Jičín</h1>
     <div id="search-slot"></div>
+    <details class="filter">
+        <summary id="filter-toggle">Filtr</summary>
+        <form id="filter-form" autocomplete="off">
+            <label>Druh pozemku
+                <select name="druh"><option value="">všechny</option></select>
+            </label>
+            <label>Výměra od (ha)
+                <input name="vymera" type="number" min="0" max="10000" step="any" inputmode="decimal" placeholder="např. 2">
+            </label>
+            <label>Ochrana
+                <select name="ochrana">
+                    <option value="">nerozhoduje</option>
+                    <option value="zpf">v zemědělském půdním fondu (ZPF)</option>
+                    <option value="mimo_zpf">mimo ZPF</option>
+                    <option value="bez_dalsi">bez další ochrany (jen ZPF, les nebo nic)</option>
+                </select>
+            </label>
+            <div id="filter-result" class="filter-result" aria-live="polite"></div>
+            <div class="filter-actions">
+                <a id="filter-export" class="button" download hidden>Stáhnout CSV</a>
+                <button type="reset">Zrušit filtr</button>
+            </div>
+        </form>
+    </details>
 </header>
 
 <main class="layout">
@@ -25,6 +49,7 @@
 <script src="vendor/maplibre-gl/maplibre-gl.js"></script>
 <script src="assets/app.js" type="module"></script>
 <script src="assets/search.js" type="module"></script>
+<script src="assets/filter.js" type="module"></script>
 <script src="assets/controls.js" type="module"></script>
 </body>
 </html>

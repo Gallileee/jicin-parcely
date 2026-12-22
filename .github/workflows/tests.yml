@@ -1,0 +1,34 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the app and database
+        run: docker compose up -d --build --wait
+
+      - name: Install PHP dependencies
+        run: docker compose exec -T app composer install --no-interaction --no-progress
+
+      # A separate database: schema.sql drops all tables, so it must never run on imported data.
+      - name: Load the test fixture
+        run: |
+          docker compose exec -T db createdb -U parcely parcely_test
+          cat db/schema.sql tests/fixture/data.sql \
+            | docker compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U parcely -d parcely_test
+
+      - name: Unit and integration tests
+        run: docker compose exec -T -e DB_NAME=parcely_test app vendor/bin/phpunit --fail-on-skipped

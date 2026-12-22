@@ -1,4 +1,5 @@
 import { map, openParcel, LAND_TYPES } from './app.js';
+import { filterParams, restoreFilter } from './filter.js';
 
 /* Legend and base-map switch (OpenStreetMap / ČÚZK orthophoto), drawn as one map control. */
 class LegendControl {
@@ -44,7 +45,7 @@ class LegendControl {
 
 map.addControl(new LegendControl(), 'bottom-right');
 
-/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id> */
+/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type> */
 let selectedParcel = null;
 
 function writeHash() {
@@ -55,11 +56,15 @@ function writeHash() {
     if (selectedParcel !== null) {
         params.set('parcel', String(selectedParcel));
     }
-    history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/')}`);
+    for (const [name, value] of filterParams()) {
+        params.set(name, value);
+    }
+    history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/').replace(/%2C/g, ',')}`);
 }
 
 function readHash() {
     const params = new URLSearchParams(location.hash.slice(1));
+    restoreFilter(params);
     const [zoom, lat, lon] = (params.get('map') ?? '').split('/').map(Number);
     if ([zoom, lat, lon].every(Number.isFinite)) {
         map.jumpTo({ zoom, center: [lon, lat] });
@@ -72,6 +77,7 @@ function readHash() {
 
 document.addEventListener('parcel:open', (event) => { selectedParcel = event.detail.id; writeHash(); });
 document.addEventListener('parcel:close', () => { selectedParcel = null; writeHash(); });
+document.addEventListener('filter:change', writeHash);
 map.on('moveend', writeHash);
 
 if (map.loaded()) {

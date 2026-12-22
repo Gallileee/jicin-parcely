@@ -5,6 +5,7 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
 
 ![Celý okres](docs/screenshot-district.jpg)
 ![Detail parcely nad ortofotem](docs/screenshot-parcel.jpg)
+![Filtr: orná půda od 2 ha bez další ochrany](docs/screenshot-filter.jpg)
 
 ## Co aplikace umí
 
@@ -15,9 +16,12 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
   (č. p./č. e., využití, počet podlaží). Je tu i odkaz na stejnou parcelu v Nahlížení do KN, kde jsou vlastníci a LV.
 - **Hledání parcely** podle katastrálního území a čísla. Katastrální území se dá zadat bez diakritiky
   (`jicin` = `Jičín`) a číslo bez poddělení najde všechna poddělení.
+- **Filtr parcel** podle druhu pozemku, minimální výměry a ochrany (v ZPF, mimo ZPF, bez další ochrany). Mapa
+  ukáže jen vyhovující parcely, panel jejich počet a celkovou výměru v okrese.
+- **Export do CSV** pro Excel: vyhovující parcely od největší, nejvýš 50 000. Když jich je víc, panel to napíše.
 - **Přepínač podkladu**: OpenStreetMap, nebo ortofoto ČÚZK.
-- **Sdílitelný odkaz**: pohled i vybraná parcela se ukládají do URL
-  (`#map=17/50.33536/15.60571&parcel=1678206604`).
+- **Sdílitelný odkaz**: pohled, vybraná parcela i filtr se ukládají do URL
+  (`#map=17/50.33536/15.60571&parcel=1678206604`, `#map=11.3/50.4/15.42&druh=2&min_vymera=20000&ochrana=bez_dalsi`).
 - U mapy je uvedeno datum dat (např. „stav k 30. 11. 2026“).
 
 ## Předpoklady
@@ -56,6 +60,9 @@ postaví od nuly a import na konci smaže cache dlaždic, aby se nezobrazovala s
 Krok 4 je jen optimalizace. Bez něj aplikace funguje taky, jen se každá dlaždice při prvním zobrazení
 vygeneruje v PHP a uloží. `-u www-data` je potřeba, aby do cache mohl zapisovat i Apache.
 
+Filtr a export nepotřebují nový import ani nové dlaždice. Kdo už má data naimportovaná z dřívější verze,
+jen stáhne nový kód a obnoví stránku.
+
 ### Testy
 
 ```bash
@@ -63,7 +70,11 @@ docker compose exec app vendor/bin/phpunit
 ```
 
 Unit testy (router, chyby, souřadnice dlaždic, čísla parcel, cache) běží vždy. Integrační testy (dlaždice, detail,
-hledání, metadata) běží proti naimportované databázi. Když data chybí, přeskočí se.
+hledání, filtr, metadata) běží proti naimportované databázi. Když data chybí, přeskočí se.
+
+V GitHub Actions (`.github/workflows/tests.yml`) běží obojí v tomtéž Docker Compose. Místo stahování z ČÚZK se použije
+`tests/fixture/data.sql`: 160 skutečných parcel z Jičína a zjednodušené hranice všech obcí a KÚ. Výřez vytvořil
+dotaz `tests/fixture/extract.sql`. Nahrává se do samostatné databáze `parcely_test`, protože `db/schema.sql` tabulky maže.
 
 ## Jak to funguje
 
@@ -83,6 +94,9 @@ flowchart LR
 | `GET /api/parcels/{id}` | detail parcely včetně geometrie pro zvýraznění |
 | `GET /api/search?ku=…&cislo=…` | hledání parcely (max. 20 výsledků) |
 | `GET /api/cadastral-areas` | seznam KÚ okresu pro našeptávač |
+| `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi` |
+| `GET /api/filter.csv?…` | tytéž parcely jako CSV |
+| `GET /tiles/filtered/{z}/{x}/{y}.pbf?…` | dlaždice jen s vyhovujícími parcelami |
 | `GET /api/meta` | datum dat a verze dlaždic (kvůli cache v prohlížeči) |
 
 ### Struktura
@@ -90,17 +104,18 @@ flowchart LR
 ```
 public/index.php          front controller (bootstrap + router + převod chyb na JSON)
 public/.htaccess          existující soubor (dlaždice z cache, statika) servíruje Apache, zbytek jde do PHP
-public/assets/            frontend: app.js (mapa, panel), search.js, controls.js (legenda, podklad, URL)
+public/assets/            frontend: app.js (mapa, panel), search.js, filter.js, controls.js (legenda, podklad, URL)
 src/App.php               composition root – jediné místo, kde se skládají routy a závislosti
-src/Http/                 Request, Response, Router, HttpException, ErrorHandler
-src/Controller/           Tile, Parcel, Search, Meta
-src/Repository/           SQL: TileRepository (MVT), ParcelRepository, SearchRepository
-src/Domain/               TileCoordinate, ParcelNumber, Parcel, Building (hodnotové objekty bez závislostí)
+src/Http/                 Request, Response, Router, HttpException, ErrorHandler, Csv
+src/Controller/           Tile, Parcel, Search, Filter, Meta
+src/Repository/           SQL: TileRepository (MVT), ParcelRepository, SearchRepository,
+                          FilterRepository, FilterCondition (podmínka WHERE společná pro mapu, počet i CSV)
+src/Domain/               TileCoordinate, ParcelNumber, ParcelFilter, Parcel, Building (hodnotové objekty bez závislostí)
 src/Infrastructure/       Database (PDO z env), TileCache (atomický zápis)
 bin/warm-tiles.php        předgenerování cache pro bbox okresu, vypíše statistiku
 scripts/import.sh         stažení a import dat (běží v kontejneru importer)
 db/schema.sql, transform.sql, check.sql   finální schéma, transformace ze staging, kontrola výsledku
-tests/Unit, tests/Integration             PHPUnit
+tests/Unit, tests/Integration             PHPUnit (tests/fixture = data pro CI)
 ```
 
 ## Zápisník
@@ -146,6 +161,23 @@ soubor pošle bez spuštění PHP. Zápis jde přes dočasný soubor a `rename`,
 nedostane rozepsanou dlaždici. Když se do cache zapsat nedá, uživatel dlaždici dostane stejně, jen se to zaloguje.
 Do adresy dlaždic se přidává verze importu (`?v=`), takže po novém importu prohlížeč nepoužije staré dlaždice.
 
+**Filtr na serveru, ne v prohlížeči.** MapLibre umí filtrovat i samo, ale dlaždice by musely nést výměru a ochranu
+a po aktualizaci by se musela přegenerovat celá cache. Takhle dlaždice, počet i CSV používají jednu podmínku
+(`FilterCondition`), takže si nemůžou odporovat. Filtrované dlaždice se na disk neukládají, protože kombinací
+filtrů je neomezeně; drží je jen cache prohlížeče.
+
+**Mapa a počet na malém přiblížení.** Pod z15 mapa vynechává parcely menší než 4 px². Počet platí pro celý okres,
+proto API vrací i to, kolik vyhovujících parcel se na daném zoomu kreslí, a panel to napíše (např. „vyhovuje 4 818,
+mapa kreslí 1 459“ při pohledu na okres).
+
+**Bez nového indexu.** Vyzkoušel jsem index `(druh_pozemku_kod, vymera)`: dotaz na ornou půdu od 2 ha zrychlil z 33 ms
+na 5 ms. Celá odpověď trvá kolem 150–250 ms i bez něj, takže nestál za zásah do už naimportované databáze.
+
+**CSV pro český Excel.** Středník, UTF-8 s BOM, konce řádků CRLF. Kmenové číslo a poddělení jsou dva sloupce, jinak by
+Excel z parcely `12/5` udělal datum. Text začínající `=`, `+`, `-` nebo `@` dostane apostrof, aby se nespustil jako
+vzorec. PHP řádky posílá rovnou do výstupu; dotaz doběhne ještě před prvním řádkem, takže chyba databáze skončí
+normální chybovou odpovědí, ne useknutým souborem.
+
 **Naměřená čísla** (notebook, Docker Desktop na Windows):
 
 | | |
@@ -156,18 +188,26 @@ Do adresy dlaždic se přidává verze importu (`?v=`), takže po novém importu
 | největší dlaždice | 145 kB (z11, nekomprimovaně) |
 | dlaždice z cache | ~20 ms |
 | detail parcely / hledání | ~70 ms / ~45 ms |
+| filtrovaná dlaždice (z10–z13, tři různé filtry) | medián 2–20 ms, nejvýš 99 ms v PHP a DB |
+| export 4 818 parcel / 50 000 parcel (10 MB) | ~0,2 s / ~0,7 s |
 
-**Čisté PHP bez frameworku.** Zadání ho preferuje a pro pět endpointů by framework přidal víc kódu, než ušetří.
+**Čisté PHP bez frameworku.** Zadání ho preferuje a pro osm endpointů by framework přidal víc kódu, než ušetří.
 Aby kód zůstal čitelný: `declare(strict_types=1)`, malé třídy s jednou odpovědností, žádný globální stav,
 jediný composition root (`App`), prepared statements, chyby jako JSON se stabilním kódem (`invalid_tile`,
 `parcel_not_found`…). Když nejede databáze, API vrátí 503 (jen při chybě spojení; ostatní chyby DB jsou 500) a nevypíše interní detaily. Spojení s DB se
 otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepotřebují.
 
-**Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří tři malé
+**Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří čtyři malé
 ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 
 ### Co mě překvapilo
 
+- **„Orná půda nad 2 ha mimo ZPF“ v datech neexistuje.** Všech 65 662 parcel orné půdy má ochranu „zemědělský půdní
+  fond“ (kód 27), stejně jako všechny zahrady, sady, vinice a travní porosty. Filtr proto vrátí nulu a panel vysvětlí proč.
+  Užitečnější je volba „bez další ochrany“: jen ZPF, les nebo nic, tedy bez památkové ochrany, ochrany přírody, vodních
+  zdrojů, ložisek i geodetických bodů. Orné půdy od 2 ha je takové 3 924 parcel z 4 818.
+- Třetina parcel (92 578) nemá žádný způsob ochrany. Jestli ochrana opravdu není, nebo údaj chybí, se z dat nepozná;
+  filtr je bere jako parcely bez ochrany.
 - **INSPIRE data o parcelách neobsahují druh pozemku.** Na první pohled je to ten nejpřímější zdroj, ale pro
   tenhle účel je nepoužitelný.
 - GDAL image `ubuntu-small` nemá ovladač VFR, ale obecný ovladač GML načte VFR soubory přímo ze zipu
@@ -186,12 +226,11 @@ ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
   ani strojově dostupná není. Teď vede na vlastníky odkaz do Nahlížení do KN.
 - **Průběžná aktualizace**: místo úplného importu stahovat denní změnové soubory VFR a cache invalidovat
   jen pro dotčené dlaždice.
-- **Filtry a výběr**: podle druhu pozemku, výměry nebo ochrany (např. „orná půda nad 2 ha mimo ZPF“) a výběr
-  více parcel s exportem do CSV nebo GeoJSON. To je pro výkup užitečnější než jednotlivé kliknutí.
+- **Výběr více parcel** přímo v mapě, filtr podle obce nebo KÚ a export i do GeoJSON.
 - **BPEJ a bonitace** (jsou ve VFR jako bonitované díly) pro odhad ceny zemědělské půdy.
 - Generalizace s topologií (`ST_CoverageSimplify` z PostGIS 3.6), aby mezi zjednodušenými sousedními
   parcelami na malých zoomech nevznikaly mezery.
-- Hostování (např. jeden VPS s Docker Compose) a CI s importem a testy.
+- Hostování (např. jeden VPS s Docker Compose) a pravidelný import v CI (testy tam už běží).
 - E2E testy frontendu (Playwright) místo ručního ověření v prohlížeči.
 
 ### Čas

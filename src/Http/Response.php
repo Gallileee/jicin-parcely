@@ -9,7 +9,7 @@ final readonly class Response
     /** @param array<string, string> $headers */
     private function __construct(
         public int $status,
-        public string $body,
+        public string|\Closure $body,
         public array $headers,
     ) {
     }
@@ -25,6 +25,17 @@ final readonly class Response
     public static function binary(string $body, string $contentType, int $status = 200, array $headers = []): self
     {
         return new self($status, $body, ['Content-Type' => $contentType] + $headers);
+    }
+
+    /**
+     * A large body written straight to the output instead of being built in memory first.
+     *
+     * @param \Closure(): void        $write
+     * @param array<string, string> $headers
+     */
+    public static function stream(\Closure $write, string $contentType, array $headers = []): self
+    {
+        return new self(200, $write, ['Content-Type' => $contentType] + $headers);
     }
 
     public static function empty(int $status): self
@@ -43,6 +54,10 @@ final readonly class Response
         foreach ($this->headers as $name => $value) {
             header($name . ': ' . $value);
         }
-        echo $this->body;
+        if ($this->body instanceof \Closure) {
+            ($this->body)();
+        } else {
+            echo $this->body;
+        }
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Parcely\Repository;
 
+use Parcely\Domain\ParcelFilter;
 use Parcely\Domain\TileCoordinate;
 
 /**
@@ -27,8 +28,16 @@ final readonly class TileRepository
     {
     }
 
-    public function render(TileCoordinate $tile): string
+    /** Smallest parcel (`parcels.area`, EPSG:3857 units) drawn below FULL_DETAIL_ZOOM. */
+    public static function minArea(TileCoordinate $tile): float
     {
+        return self::MIN_PIXELS * $tile->pixelSize() ** 2;
+    }
+
+    public function render(TileCoordinate $tile, ?ParcelFilter $filter = null): string
+    {
+        // Low zooms have no parcels, so there is nothing to filter (and no parameters to bind).
+        $condition = $filter !== null && $tile->z >= self::MIN_PARCEL_ZOOM ? new FilterCondition($filter) : null;
         $sql = sprintf(
             'WITH bounds AS (SELECT ST_TileEnvelope(:z, :x, :y) AS env, ST_TileEnvelope(:z, :x, :y, margin => %F) AS clip)
              SELECT (%s) || (%s) || (%s) || (%s)',
@@ -36,13 +45,16 @@ final readonly class TileRepository
             $this->municipalityLayer($tile),
             $this->cadastralAreaLayer($tile),
             $this->cadastralLabelLayer(),
-            $this->parcelLayer($tile),
+            $this->parcelLayer($tile, $condition),
         );
 
         $statement = $this->pdo->prepare($sql);
         $statement->bindValue('z', $tile->z, \PDO::PARAM_INT);
         $statement->bindValue('x', $tile->x, \PDO::PARAM_INT);
         $statement->bindValue('y', $tile->y, \PDO::PARAM_INT);
+        foreach ($condition?->params ?? [] as $name => $value) {
+            $statement->bindValue($name, $value);
+        }
         $statement->execute();
 
         $mvt = $statement->fetchColumn();
@@ -73,27 +85,31 @@ final readonly class TileRepository
             FROM cadastral_areas k, bounds WHERE k.label_point && bounds.env");
     }
 
-    private function parcelLayer(TileCoordinate $tile): string
+    private function parcelLayer(TileCoordinate $tile, ?FilterCondition $condition): string
     {
         if ($tile->z < self::MIN_PARCEL_ZOOM) {
             return "SELECT ''::bytea";
         }
 
+        $and = $condition !== null ? "AND {$condition->sql}" : '';
+
         if ($tile->z <= self::MAX_GENERALIZED_ZOOM) {
+            // Only the filter needs the join: the generalized table has no area or protection.
+            $join = $condition !== null ? 'JOIN parcels p ON p.id = g.id' : '';
+
             return $this->layer('parcels', 'id', "SELECT g.id, g.druh_pozemku_kod AS druh, {$this->mvtGeom('g.geom')}
-                FROM parcels_generalized g, bounds WHERE g.zoom = {$tile->z} AND g.geom && bounds.clip");
+                FROM parcels_generalized g $join, bounds WHERE g.zoom = {$tile->z} AND g.geom && bounds.clip $and");
         }
 
         if ($tile->z < self::FULL_DETAIL_ZOOM) {
-            $px = $tile->pixelSize();
-            $minArea = self::MIN_PIXELS * $px * $px;
-            $tolerance = $px / 2;
+            $tolerance = $tile->pixelSize() / 2;
 
             return $this->layer('parcels', 'id', sprintf(
                 'SELECT p.id, p.druh_pozemku_kod AS druh, %s
-                 FROM parcels p, bounds WHERE p.geom && bounds.clip AND p.area >= %F',
+                 FROM parcels p, bounds WHERE p.geom && bounds.clip AND p.area >= %F %s',
                 $this->mvtGeom(sprintf('ST_SimplifyPreserveTopology(p.geom, %F)', $tolerance)),
-                $minArea,
+                self::minArea($tile),
+                $and,
             ));
         }
 
@@ -101,7 +117,7 @@ final readonly class TileRepository
                 CASE WHEN p.druh_cislovani = 1 THEN 'st. ' ELSE '' END
                     || p.kmenove_cislo || COALESCE('/' || p.pododdeleni, '') AS label,
                 {$this->mvtGeom('p.geom')}
-            FROM parcels p, bounds WHERE p.geom && bounds.clip");
+            FROM parcels p, bounds WHERE p.geom && bounds.clip $and");
     }
 
     private function mvtGeom(string $geometry): string

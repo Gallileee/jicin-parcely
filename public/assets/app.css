@@ -77,6 +77,7 @@ html, body { margin: 0; height: 100%; }
 
 @media (max-width: 640px) {
     .topbar h1 { display: none; }
+    .topbar { gap: 8px; padding: 0 8px; }
 }
 
 .legend { background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 12px; box-shadow: 0 2px 10px rgba(20, 30, 50, .15); }
@@ -90,3 +91,25 @@ html, body { margin: 0; height: 100%; }
 @media (max-width: 640px) {
     .legend ul { display: none; }
 }
+
+#search-slot { min-width: 0; }
+.filter { position: relative; margin-left: auto; flex: none; }
+.filter summary, .filter button, .filter .button {
+    padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+    color: var(--ink); font: inherit; font-size: 14px; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.filter summary.active, .filter .button { background: var(--ink); border-color: var(--ink); color: #fff; }
+.filter form {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; width: min(320px, calc(100vw - 32px));
+    display: grid; gap: 12px; padding: 14px; font-size: 14px;
+    background: var(--bg); border-radius: 8px; box-shadow: 0 6px 24px rgba(20, 30, 50, .18);
+}
+.filter label { display: grid; gap: 4px; color: var(--muted); }
+.filter select, .filter input {
+    width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit;
+}
+.filter-result:empty { display: none; }
+.filter-result p { margin: 0 0 6px; }
+.filter-actions { display: flex; gap: 8px; }
+.filter .button[hidden] { display: none; }
