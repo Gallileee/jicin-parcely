@@ -1,0 +1,12 @@
+{
+  "name": "jicin-parcely-e2e",
+  "private": true,
+  "description": "Browser tests of the parcel map. Only the tests need npm, the app does not.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

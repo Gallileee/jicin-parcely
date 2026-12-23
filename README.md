@@ -6,6 +6,7 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
 ![Celý okres](docs/screenshot-district.jpg)
 ![Detail parcely nad ortofotem](docs/screenshot-parcel.jpg)
 ![Filtr: orná půda od 2 ha bez další ochrany](docs/screenshot-filter.jpg)
+![Filtr: orná půda v obci Hořice](docs/screenshot-area.jpg)
 
 ## Co aplikace umí
 
@@ -16,12 +17,14 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
   (č. p./č. e., využití, počet podlaží). Je tu i odkaz na stejnou parcelu v Nahlížení do KN, kde jsou vlastníci a LV.
 - **Hledání parcely** podle katastrálního území a čísla. Katastrální území se dá zadat bez diakritiky
   (`jicin` = `Jičín`) a číslo bez poddělení najde všechna poddělení.
-- **Filtr parcel** podle druhu pozemku, minimální výměry a ochrany (v ZPF, mimo ZPF, bez další ochrany). Mapa
-  ukáže jen vyhovující parcely, panel jejich počet a celkovou výměru v okrese.
+- **Filtr parcel** podle obce nebo katastrálního území, druhu pozemku, minimální výměry a ochrany (v ZPF, mimo ZPF,
+  bez další ochrany). Mapa ukáže jen vyhovující parcely, panel jejich počet a celkovou výměru. Obec i KÚ se dají napsat
+  bez diakritiky a mapa se na ně přesune. Když se tak jmenuje obec i KÚ (`Jičín`), aplikace se zeptá, které myslíte.
 - **Export do CSV** pro Excel: vyhovující parcely od největší, nejvýš 50 000. Když jich je víc, panel to napíše.
 - **Přepínač podkladu**: OpenStreetMap, nebo ortofoto ČÚZK.
 - **Sdílitelný odkaz**: pohled, vybraná parcela i filtr se ukládají do URL
-  (`#map=17/50.33536/15.60571&parcel=1678206604`, `#map=11.3/50.4/15.42&druh=2&min_vymera=20000&ochrana=bez_dalsi`).
+  (`#map=17/50.33536/15.60571&parcel=1678206604`, `#map=11.3/50.4/15.42&druh=2&min_vymera=20000&ochrana=bez_dalsi`,
+  `#druh=2&ku=659541`).
 - U mapy je uvedeno datum dat (např. „stav k 30. 11. 2026“).
 
 ## Předpoklady
@@ -76,6 +79,20 @@ V GitHub Actions (`.github/workflows/tests.yml`) běží obojí v tomtéž Docke
 `tests/fixture/data.sql`: 160 skutečných parcel z Jičína a zjednodušené hranice všech obcí a KÚ. Výřez vytvořil
 dotaz `tests/fixture/extract.sql`. Nahrává se do samostatné databáze `parcely_test`, protože `db/schema.sql` tabulky maže.
 
+**Testy v prohlížeči** (Playwright, složka `e2e/`) projdou klik na parcelu, hledání, filtr, export, sdílený odkaz a šířku
+375 px. Jako jediné potřebují Node.js (22 nebo novější), aplikace sama ne. Běží nad stejným výřezem dat ve vlastním kontejneru
+`app-e2e` (port 8081), takže se nedotknou naimportovaných dat ani jejich dlaždic:
+
+```bash
+docker compose exec -T db createdb -U parcely parcely_test
+cat db/schema.sql tests/fixture/data.sql | docker compose exec -T db psql -qX -v ON_ERROR_STOP=1 -U parcely -d parcely_test
+docker compose --profile e2e up -d --wait app-e2e
+cd e2e && npm ci && npx playwright install chromium && npm test
+```
+
+První dva příkazy stačí jednou. Ve Windows je spusťte v Git Bash, PowerShell by při přesměrování pokazil diakritiku.
+Místo `playwright install` jde použít nainstalovaný Edge: `E2E_CHANNEL=msedge npm test`.
+
 ## Jak to funguje
 
 ```mermaid
@@ -93,8 +110,8 @@ flowchart LR
 | `GET /tiles/{z}/{x}/{y}.pbf` | vektorová dlaždice (vrstvy `parcels`, `cadastral_areas`, `cadastral_labels`, `municipalities`); prázdná → 204 |
 | `GET /api/parcels/{id}` | detail parcely včetně geometrie pro zvýraznění |
 | `GET /api/search?ku=…&cislo=…` | hledání parcely (max. 20 výsledků) |
-| `GET /api/cadastral-areas` | seznam KÚ okresu pro našeptávač |
-| `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi` |
+| `GET /api/areas` | seznam obcí a KÚ okresu s ohraničením, pro našeptávač hledání i filtr |
+| `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi`, `obec` a `ku` jsou kódy RÚIAN |
 | `GET /api/filter.csv?…` | tytéž parcely jako CSV |
 | `GET /tiles/filtered/{z}/{x}/{y}.pbf?…` | dlaždice jen s vyhovujícími parcelami |
 | `GET /api/meta` | datum dat a verze dlaždic (kvůli cache v prohlížeči) |
@@ -116,6 +133,7 @@ bin/warm-tiles.php        předgenerování cache pro bbox okresu, vypíše stat
 scripts/import.sh         stažení a import dat (běží v kontejneru importer)
 db/schema.sql, transform.sql, check.sql   finální schéma, transformace ze staging, kontrola výsledku
 tests/Unit, tests/Integration             PHPUnit (tests/fixture = data pro CI)
+e2e/                      testy v prohlížeči (Playwright); jediné místo s npm
 ```
 
 ## Zápisník
@@ -166,6 +184,11 @@ a po aktualizaci by se musela přegenerovat celá cache. Takhle dlaždice, poče
 (`FilterCondition`), takže si nemůžou odporovat. Filtrované dlaždice se na disk neukládají, protože kombinací
 filtrů je neomezeně; drží je jen cache prohlížeče.
 
+**Obec a KÚ ve filtru: v adrese kód, ve formuláři název.** Kód je jednoznačný, název ne: 82 z 111 obcí má katastrální
+území stejného jména a 38 z nich má i další KÚ. Název na kód převádí prohlížeč ze seznamu `/api/areas`, který už má kvůli
+našeptávači hledání. Popisek v seznamu proto říká i typ: „Jičín (obec)“, „Jičín (k. ú., obec Jičín)“. Podmínka pro obec
+i KÚ je ve stejné `FilterCondition` jako ostatní a používá sloupce, které v databázi už byly.
+
 **Mapa a počet na malém přiblížení.** Pod z15 mapa vynechává parcely menší než 4 px². Počet platí pro celý okres,
 proto API vrací i to, kolik vyhovujících parcel se na daném zoomu kreslí, a panel to napíše (např. „vyhovuje 4 818,
 mapa kreslí 1 459“ při pohledu na okres).
@@ -200,6 +223,11 @@ otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepot
 **Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří čtyři malé
 ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 
+**Testy mapy bez porovnávání pixelů.** Mapa se kreslí na canvas, takže v HTML žádné parcely nejsou. Test si proto v prohlížeči
+naimportuje stejný modul `app.js` jako stránka, dostane tutéž mapu a zeptá se jí, které parcely právě kreslí
+(`queryRenderedFeatures`). Kliká skutečnou myší na místo, které mapa spočítá ze souřadnic parcely. Podkladová mapa
+a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na internetu.
+
 ### Co mě překvapilo
 
 - **„Orná půda nad 2 ha mimo ZPF“ v datech neexistuje.** Všech 65 662 parcel orné půdy má ochranu „zemědělský půdní
@@ -215,6 +243,9 @@ ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 - Číselníky ČÚZK jsou v **cp1250** a `services.cuzk.cz` přesměrovává na `services.cuzk.gov.cz`.
 - Popisky katastrálních území nad polygony se v MVT opakovaly v každé dlaždici. Pomohla samostatná bodová vrstva
   `cadastral_labels` (`ST_PointOnSurface`), díky které je každý název na mapě jen jednou.
+- **`setTiles()` v MapLibre nezahodí dlaždice, které se právě načítají.** Po rychlé změně filtru nebo po otevření odkazu
+  s filtrem tak na mapě mohly zůstat parcely, které filtru neodpovídají, i když počet už byl správný. Filtr proto vymění
+  celý zdroj dlaždic přes `setStyle()`.
 - Prahová hodnota „parcela větší než 16 px²“ dávala při pohledu na okres jen 354 parcel a mapa působila
   prázdně. Se 4 px² je jich 2 514 a dlaždice jsou pořád malé.
 - Dlaždice předgenerované pod rootem měly adresáře, do kterých pak Apache (www-data) nemohl zapsat.
@@ -226,12 +257,11 @@ ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
   ani strojově dostupná není. Teď vede na vlastníky odkaz do Nahlížení do KN.
 - **Průběžná aktualizace**: místo úplného importu stahovat denní změnové soubory VFR a cache invalidovat
   jen pro dotčené dlaždice.
-- **Výběr více parcel** přímo v mapě, filtr podle obce nebo KÚ a export i do GeoJSON.
+- **Výběr více parcel** přímo v mapě, filtr podle více obcí najednou a export i do GeoJSON.
 - **BPEJ a bonitace** (jsou ve VFR jako bonitované díly) pro odhad ceny zemědělské půdy.
 - Generalizace s topologií (`ST_CoverageSimplify` z PostGIS 3.6), aby mezi zjednodušenými sousedními
   parcelami na malých zoomech nevznikaly mezery.
 - Hostování (např. jeden VPS s Docker Compose) a pravidelný import v CI (testy tam už běží).
-- E2E testy frontendu (Playwright) místo ručního ověření v prohlížeči.
 
 ### Čas
 

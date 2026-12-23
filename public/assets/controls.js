@@ -1,4 +1,4 @@
-import { map, openParcel, LAND_TYPES } from './app.js';
+import { map, styleReady, openParcel, closePanel, LAND_TYPES } from './app.js';
 import { filterParams, restoreFilter } from './filter.js';
 
 /* Legend and base-map switch (OpenStreetMap / ČÚZK orthophoto), drawn as one map control. */
@@ -45,7 +45,7 @@ class LegendControl {
 
 map.addControl(new LegendControl(), 'bottom-right');
 
-/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type> */
+/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type>&obec=<code> (or ku=<code>) */
 let selectedParcel = null;
 
 function writeHash() {
@@ -62,9 +62,10 @@ function writeHash() {
     history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/').replace(/%2C/g, ',')}`);
 }
 
-function readHash() {
+async function readHash() {
     const params = new URLSearchParams(location.hash.slice(1));
-    restoreFilter(params);
+    // A restored area moves the map to itself; the view or the parcel from the URL, set below, wins over that.
+    await restoreFilter(params);
     const [zoom, lat, lon] = (params.get('map') ?? '').split('/').map(Number);
     if ([zoom, lat, lon].every(Number.isFinite)) {
         map.jumpTo({ zoom, center: [lon, lat] });
@@ -72,6 +73,8 @@ function readHash() {
     const parcel = params.get('parcel');
     if (parcel && /^\d+$/.test(parcel)) {
         openParcel(parcel, { fly: !params.has('map') });
+    } else if (!document.getElementById('panel').hidden) {
+        closePanel();
     }
 }
 
@@ -80,8 +83,6 @@ document.addEventListener('parcel:close', () => { selectedParcel = null; writeHa
 document.addEventListener('filter:change', writeHash);
 map.on('moveend', writeHash);
 
-if (map.loaded()) {
-    readHash();
-} else {
-    map.once('load', readHash);
-}
+styleReady.then(readHash);
+// A link pasted into the open page. writeHash() does not get here: replaceState() fires no hashchange.
+window.addEventListener('hashchange', readHash);

@@ -72,13 +72,33 @@ final class SearchControllerTest extends IntegrationTestCase
         }
     }
 
-    public function testListsCadastralAreasAlphabetically(): void
+    /** @return list<array<string, mixed>> */
+    private function areas(string $kind): array
     {
         $controller = new SearchController(new SearchRepository(self::pdo()));
-        $areas = json_decode($controller->cadastralAreas(new Request('GET', '/', []), [])->body, true);
+        $areas = json_decode($controller->areas(new Request('GET', '/', []), [])->body, true);
+
+        return array_values(array_filter($areas, static fn (array $area): bool => $area['typ'] === $kind));
+    }
+
+    public function testListsMunicipalitiesWithTheirBounds(): void
+    {
+        $areas = $this->areas('obec');
+        $jicin = array_column($areas, null, 'nazev')['Jičín'];
+        [$west, $south, $east, $north] = $jicin['bounds'];
+
+        self::assertCount(111, $areas);
+        self::assertSame(572659, $jicin['kod']);
+        self::assertTrue($west < 15.35 && 15.35 < $east && $south < 50.437 && 50.437 < $north);
+        self::assertLessThan(0.3, $east - $west);
+    }
+
+    public function testListsCadastralAreasAlphabetically(): void
+    {
+        $areas = $this->areas('ku');
 
         self::assertCount(240, $areas);
-        self::assertSame(['kod', 'nazev', 'obec'], array_keys($areas[0]));
+        self::assertSame(['typ', 'kod', 'nazev', 'obec', 'bounds'], array_keys($areas[0]));
         // Czech alphabet: C < Č < H < Ch
         $position = array_flip(array_column($areas, 'nazev'));
         self::assertLessThan($position['Čejkovice u Jičína'], $position['Cidlina']);

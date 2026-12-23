@@ -25,10 +25,17 @@ final readonly class Request
         );
     }
 
+    /** All query parameters are read here, so an array (?ku[]=1) or broken text never gets any further. */
     public function query(string $key): ?string
     {
         $value = $this->query[$key] ?? null;
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) {
+            throw new HttpException(400, 'invalid_parameter');
+        }
 
-        return is_string($value) ? $value : null;
+        return $value;
     }
 }

@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class FilterControllerTest extends IntegrationTestCase
 {
     private const ARABLE = ['druh' => '2', 'min_vymera' => '20000'];
+    private const JICIN_MUNICIPALITY = 572659;
+    private const JICIN_CADASTRAL_AREA = 659541;
 
     private function controller(): FilterController
     {
@@ -57,6 +59,14 @@ final class FilterControllerTest extends IntegrationTestCase
             ['ochrana' => 'bez_dalsi'],
             'NOT EXISTS (SELECT 1 FROM unnest(ochrana_kody) k WHERE k NOT IN (26, 27, 36, 37))',
         ];
+        yield 'municipality' => [
+            ['obec' => (string) self::JICIN_MUNICIPALITY],
+            'ku_kod IN (SELECT kod FROM cadastral_areas WHERE obec_kod = 572659)',
+        ];
+        yield 'cadastral area with a land type' => [
+            ['ku' => (string) self::JICIN_CADASTRAL_AREA, 'druh' => '2'],
+            'ku_kod = 659541 AND druh_pozemku_kod = 2',
+        ];
     }
 
     /** @param array<string, string> $query */
@@ -74,6 +84,37 @@ final class FilterControllerTest extends IntegrationTestCase
     {
         self::assertSame(0, $this->summary(self::ARABLE + ['ochrana' => 'mimo_zpf'])['count']);
         self::assertSame([], $this->exportRows(self::ARABLE + ['ochrana' => 'mimo_zpf']));
+    }
+
+    public function testAreaNarrowsTheExportAndTheTiles(): void
+    {
+        $inJicin = ['obec' => (string) self::JICIN_MUNICIPALITY] + self::ARABLE;
+        $inHorice = ['obec' => '572926'] + self::ARABLE; // Hořice, 20 km from the tile below
+        $rows = $this->exportRows($inJicin);
+
+        self::assertCount($this->summary($inJicin)['count'], $rows);
+        self::assertSame(['Jičín'], array_values(array_unique(array_column($rows, 1))));
+
+        $tiles = new TileRepository(self::pdo());
+        foreach ([10, 13, 15] as $zoom) {
+            $tile = TileCoordinate::fromStrings(...self::tileAt(15.3790, 50.4406, $zoom));
+            $render = static fn (array $query): string => $tiles->render(
+                $tile,
+                ParcelFilter::fromRequest(new Request('GET', '/', $query)),
+            );
+
+            self::assertStringContainsString('parcels', $render($inJicin), "zoom $zoom");
+            if ($zoom > 10) { // the z10 tile reaches as far as Hořice
+                self::assertStringNotContainsString('parcels', $render($inHorice), "zoom $zoom");
+            }
+        }
+    }
+
+    /** Codes of municipalities and cadastral areas are different code lists. */
+    public function testCodeOfTheOtherKindMatchesNothing(): void
+    {
+        self::assertSame(0, $this->summary(['ku' => (string) self::JICIN_MUNICIPALITY])['count']);
+        self::assertSame(0, $this->summary(['obec' => (string) self::JICIN_CADASTRAL_AREA])['count']);
     }
 
     public function testExportHasTheCountedParcelsLargestFirst(): void

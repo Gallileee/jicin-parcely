@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  phpunit:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -18,10 +18,14 @@ jobs:
           persist-credentials: false
 
       - name: Start the app and database
-        run: docker compose up -d --build --wait
+        run: docker compose --profile e2e up -d --build --wait
 
       - name: Install PHP dependencies
         run: docker compose exec -T app composer install --no-interaction --no-progress
+
+      # Nothing is imported yet, so the integration tests must skip, not fail.
+      - name: Tests without imported data
+        run: docker compose exec -T app vendor/bin/phpunit
 
       # A separate database: schema.sql drops all tables, so it must never run on imported data.
       - name: Load the test fixture
@@ -32,3 +36,14 @@ jobs:
 
       - name: Unit and integration tests
         run: docker compose exec -T -e DB_NAME=parcely_test app vendor/bin/phpunit --fail-on-skipped
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Browser tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --only-shell chromium
+          npm test

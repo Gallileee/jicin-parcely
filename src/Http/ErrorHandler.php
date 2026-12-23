@@ -16,7 +16,8 @@ final class ErrorHandler
         error_log((string) $e);
 
         // SQLSTATE class 08 = connection exception; other database errors are bugs, not outages.
-        if ($e instanceof \PDOException && str_starts_with((string) $e->getCode(), '08')) {
+        // It is in errorInfo[0]: for a failed connection getCode() returns the driver's own number.
+        if ($e instanceof \PDOException && str_starts_with($e->errorInfo[0] ?? '', '08')) {
             return Response::json(['error' => 'database_unavailable'], 503);
         }
 

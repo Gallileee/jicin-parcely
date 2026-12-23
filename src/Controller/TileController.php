@@ -52,7 +52,7 @@ final readonly class TileController
     }
 
     /**
-     * GET /tiles/filtered/{z}/{x}/{y}.pbf?druh=…&min_vymera=…&ochrana=… – only the matching parcels.
+     * GET /tiles/filtered/{z}/{x}/{y}.pbf?druh=…&min_vymera=…&ochrana=…&obec=…&ku=… – only the matching parcels.
      * Never stored on disk: there is no end to filter combinations. The browser still caches them.
      *
      * @param array<string, string> $params

@@ -35,13 +35,13 @@ final readonly class SearchController
     }
 
     /**
-     * GET /api/cadastral-areas
+     * GET /api/areas – municipalities and cadastral areas with their bounds
      *
      * @param array<string, string> $params
      */
-    public function cadastralAreas(Request $request, array $params): Response
+    public function areas(Request $request, array $params): Response
     {
-        return Response::json($this->search->cadastralAreas())
+        return Response::json($this->search->areas())
             ->withHeader('Cache-Control', 'public, max-age=3600');
     }
 }

@@ -138,6 +138,9 @@ const map = new maplibregl.Map({
     },
 });
 
+/** Sources and layers exist from now on. The `load` event would also wait for the base map, which can be slow. */
+export const styleReady = new Promise((resolve) => { map.once('style.load', resolve); });
+
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 

@@ -32,6 +32,24 @@ services:
       db:
         condition: service_healthy
 
+  # The same app over the small test database, for the browser tests in e2e/. Its tile cache is only in memory,
+  # so tiles of the test data never mix with the real ones in public/tiles.
+  app-e2e:
+    build: docker/app
+    profiles: ["e2e"]
+    environment:
+      <<: *dbenv
+      DB_NAME: parcely_test
+    volumes:
+      - ./:/var/www/app
+    tmpfs:
+      - /var/www/app/public/tiles:mode=1777
+    ports:
+      - "8081:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
   importer:
     build: docker/importer
     profiles: ["tools"]
