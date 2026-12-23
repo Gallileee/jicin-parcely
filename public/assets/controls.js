@@ -1,4 +1,4 @@
-import { map, openParcel, LAND_TYPES } from './app.js';
+import { map, styleReady, openParcel, closePanel, LAND_TYPES } from './app.js';
 import { filterParams, restoreFilter } from './filter.js';
 
 /* Legend and base-map switch (OpenStreetMap / ČÚZK orthophoto), drawn as one map control. */
@@ -73,6 +73,8 @@ async function readHash() {
     const parcel = params.get('parcel');
     if (parcel && /^\d+$/.test(parcel)) {
         openParcel(parcel, { fly: !params.has('map') });
+    } else if (!document.getElementById('panel').hidden) {
+        closePanel();
     }
 }
 
@@ -81,8 +83,6 @@ document.addEventListener('parcel:close', () => { selectedParcel = null; writeHa
 document.addEventListener('filter:change', writeHash);
 map.on('moveend', writeHash);
 
-if (map.loaded()) {
-    readHash();
-} else {
-    map.once('load', readHash);
-}
+styleReady.then(readHash);
+// A link pasted into the open page. writeHash() does not get here: replaceState() fires no hashchange.
+window.addEventListener('hashchange', readHash);

@@ -2,7 +2,6 @@ import { map, numberFormat, tileUrl, LAND_TYPES } from './app.js';
 import { areasLoaded } from './search.js';
 
 /* Filter form. The server filters the tiles, the count and the CSV by the same parameters. */
-const PARAMS = ['druh', 'min_vymera', 'ochrana', 'obec', 'ku'];
 const M2_PER_HA = 10000;
 const FIRST_PARCEL_ZOOM = 10;
 
@@ -78,19 +77,17 @@ function settleArea() {
     return false;
 }
 
-/** Fills the form from a shared URL. Values the form does not know are dropped; an unknown area is reported. */
+/** Fills the form from a shared URL; what the URL does not have is cleared. Values the form does not know are dropped; an unknown area is reported. */
 export async function restoreFilter(params) {
-    const areaCode = params.get('obec') ?? params.get('ku');
+    const areaCode = params.get('obec') ?? params.get('ku') ?? '';
     if (areaCode) {
         await areasReady;
-        oblast.value = areas.find((area) => params.get(area.typ) === String(area.kod))?.label ?? areaCode;
     }
+    oblast.value = areas.find((area) => params.get(area.typ) === String(area.kod))?.label ?? areaCode;
     druh.value = params.get('druh') ?? '';
     ochrana.value = params.get('ochrana') ?? '';
     vymera.value = params.has('min_vymera') ? String(Number(params.get('min_vymera')) / M2_PER_HA) : '';
-    if (PARAMS.some((name) => params.has(name))) {
-        applyFilter();
-    }
+    applyFilter();
 }
 
 function readForm() {

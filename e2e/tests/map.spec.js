@@ -131,6 +131,31 @@ test('shared URL opens the same view, parcel and filter', async ({ page, context
     expect(other.url()).toBe(page.url());
 });
 
+test('shared URL does not wait for the base map', async ({ page, context }) => {
+    await context.route(/tile\.openstreetmap\.org/, () => {}); // never answers
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}&druh=10`, { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
+    await expect(page.locator('#filter-toggle')).toHaveClass(/active/);
+    await expectParcelDrawn(page, FOREST.id);
+});
+
+test('a URL pasted into an open page replaces the view, parcel and filter', async ({ page }) => {
+    const paste = (hash) => page.evaluate((value) => { location.hash = value; }, hash);
+    await page.goto('/');
+    await expect(page.locator('#search-ku-list option')).not.toHaveCount(0);
+
+    await paste(`map=16/50.44578/15.38263&parcel=${FOREST.id}&druh=10&ku=659541`);
+    await expect(page.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
+    await expectParcelDrawn(page, FOREST.id);
+    await expect(page.locator('#filter-toggle')).toHaveClass(/active/);
+
+    await paste('map=13/50.44/15.365');
+    await expect(page.locator('#panel')).toBeHidden();
+    await expect(page.locator('#filter-toggle')).not.toHaveClass(/active/);
+    await expect(page).toHaveURL(/#map=13\.00\/50\.44000\/15\.36500$/);
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 667 } });
 
