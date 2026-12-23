@@ -16,8 +16,9 @@ abstract class IntegrationTestCase extends TestCase
     {
         if (self::$pdo === null) {
             try {
-                self::$pdo = Database::fromEnv();
-                self::$pdo->query('SELECT 1 FROM parcels LIMIT 1');
+                $pdo = Database::fromEnv();
+                $pdo->query('SELECT 1 FROM parcels LIMIT 1');
+                self::$pdo = $pdo; // only a database that passed the check, or the next test would not be skipped
             } catch (\PDOException) {
                 self::markTestSkipped('Database with imported parcels is not available.');
             }

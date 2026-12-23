@@ -23,6 +23,10 @@ jobs:
       - name: Install PHP dependencies
         run: docker compose exec -T app composer install --no-interaction --no-progress
 
+      # Nothing is imported yet, so the integration tests must skip, not fail.
+      - name: Tests without imported data
+        run: docker compose exec -T app vendor/bin/phpunit
+
       # A separate database: schema.sql drops all tables, so it must never run on imported data.
       - name: Load the test fixture
         run: |
