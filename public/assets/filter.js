@@ -26,7 +26,9 @@ const areasReady = areasLoaded.then((loaded) => {
 });
 
 let active = new URLSearchParams();
+let settled = true; // false while the form holds something that cannot be used, so it differs from `active`
 let summary = null;
+let status = ''; // shown instead of the summary
 let currentRequest = null;
 
 /** Parameters of the filter in use; empty when nothing is filtered. */
@@ -70,6 +72,7 @@ function settleArea() {
         button.addEventListener('click', () => {
             oblast.value = area.label;
             applyFilter();
+            druh.focus(); // this button is gone now, so continue with the next field
         });
         return button;
     }));
@@ -119,11 +122,10 @@ function updateTiles() {
 }
 
 async function applyFilter() {
-    if (!settleArea() || !form.reportValidity()) {
-        return;
-    }
+    settled = settleArea() && form.reportValidity();
     const params = readForm();
-    if (params.toString() === active.toString()) {
+    if (!settled || params.toString() === active.toString()) {
+        showResult();
         return;
     }
     const [area] = findAreas(oblast.value);
@@ -132,17 +134,16 @@ async function applyFilter() {
     }
     active = params;
     summary = null;
+    status = active.size > 0 ? 'Počítám…' : '';
+    showResult();
     currentRequest?.abort();
-    exportLink.hidden = true;
     toggle.classList.toggle('active', active.size > 0);
     updateTiles();
     document.dispatchEvent(new CustomEvent('filter:change'));
 
     if (active.size === 0) {
-        result.textContent = '';
         return;
     }
-    result.textContent = 'Počítám…';
     const request = new AbortController();
     currentRequest = request;
     try {
@@ -152,18 +153,24 @@ async function applyFilter() {
         }
         summary = await response.json();
         exportLink.href = `api/filter.csv?${active}`;
-        exportLink.hidden = summary.count === 0;
         showResult();
     } catch (error) {
         if (error.name !== 'AbortError') {
-            result.textContent = 'Počet parcel se nepodařilo načíst. Zkuste obnovit stránku.';
+            status = 'Počet parcel se nepodařilo načíst. Zkuste obnovit stránku.';
+            showResult();
         }
     }
 }
 
 /** The count is for the whole district or the chosen area; far zooms draw only bigger parcels, so say how many are on the map. */
 function showResult() {
+    exportLink.hidden = !settled || summary === null || summary.count === 0;
+    if (!settled) {
+        result.textContent = 'Zadání není dokončené, mapa ukazuje předchozí výběr.';
+        return;
+    }
     if (summary === null) {
+        result.textContent = status;
         return;
     }
     const place = active.has('obec') || active.has('ku') ? 'Ve vybrané oblasti' : 'V okrese';

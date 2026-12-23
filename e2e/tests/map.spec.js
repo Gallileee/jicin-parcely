@@ -68,6 +68,42 @@ test('filter reports an unknown area and keeps the last filter', async ({ page }
     await expect(page).toHaveURL(/ku=659541/);
 });
 
+test('an unsettled area hides the result and the CSV of the previous filter', async ({ page }) => {
+    const area = page.getByLabel('Obec nebo katastrální území');
+    const result = page.locator('#filter-result');
+    const csv = page.getByRole('link', { name: 'Stáhnout CSV' });
+    await page.goto('/#ku=659541&druh=2');
+    await page.locator('#filter-toggle').click();
+    await expect(result).toContainText(`parcel: ${ARABLE_COUNT} `);
+
+    for (const name of ['Kopidlno', 'Praha']) { // two areas of that name, no area of that name
+        await area.fill(name);
+        await page.keyboard.press('Tab');
+        await page.getByLabel('Druh pozemku').selectOption('lesní pozemek');
+        await expect(result).toHaveText('Zadání není dokončené, mapa ukazuje předchozí výběr.');
+        await expect(csv).toBeHidden();
+    }
+
+    // Back to the filter in use: nothing is loaded again, so the result has to come back by itself.
+    await page.getByLabel('Druh pozemku').selectOption('orná půda');
+    await area.fill('Jičín (k. ú., obec Jičín)');
+    await page.keyboard.press('Tab');
+    await expect(result).toContainText(`parcel: ${ARABLE_COUNT} `);
+    await expect(csv).toBeVisible();
+});
+
+test('choosing an area by keyboard moves the focus to the next field', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#filter-toggle').click();
+    await page.getByLabel('Obec nebo katastrální území').fill('jicin');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Jičín (obec)' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByLabel('Obec nebo katastrální území')).toHaveValue('Jičín (obec)');
+    await expect(page.getByLabel('Druh pozemku')).toBeFocused();
+});
+
 test('slow tiles of the previous filter do not replace the current ones', async ({ page, context }) => {
     // Tiles for the land type alone come later than those for the land type with the area.
     await context.route(/tiles\/filtered\/.*druh=10&v=/, async (route) => {
