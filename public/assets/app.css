@@ -63,6 +63,7 @@ html, body { margin: 0; height: 100%; }
     .side { left: 8px; right: 8px; top: 45%; bottom: 8px; width: auto; justify-content: flex-end; }
     /* Little room for both: next to an open detail the selection shows only its total. */
     .panel:not([hidden]) + .selection :is(ul, .selection-footer) { display: none; }
+    .panel:not([hidden]) + .selection { flex-shrink: 0; }
 }
 
 .search { position: relative; display: flex; gap: 6px; flex: 1; max-width: 620px; }
@@ -118,7 +119,7 @@ html, body { margin: 0; height: 100%; }
 .area-choice p { margin: 0; }
 .area-choice button { white-space: normal; text-align: left; }
 .filter-result p { margin: 0 0 6px; }
-.filter-actions { display: flex; gap: 8px; }
+.filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .filter .button[hidden] { display: none; }
 
 .selection { flex: 0 1 auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -142,5 +143,5 @@ html, body { margin: 0; height: 100%; }
 .selection .button { background: var(--ink); border-color: var(--ink); color: #fff; }
 #selection-retry { align-self: start; }
 .selection-add { margin: 10px 0 0 8px; }
-.maplibregl-ctrl-group button.selection-mode { width: auto; height: 36px; padding: 0 12px; color: var(--ink); font: inherit; font-size: 14px; }
+.maplibregl-ctrl-group button.selection-mode { width: auto; height: 36px; padding: 0 12px; color: var(--ink); font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .maplibregl-ctrl-group button.selection-mode[aria-pressed="true"] { background: #0057b8; color: #fff; }

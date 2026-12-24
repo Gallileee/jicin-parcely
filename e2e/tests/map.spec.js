@@ -175,7 +175,7 @@ test('choosing parcels adds up their area and says whether they lie together', a
     await expect(page.locator('#panel')).toBeHidden();
 
     await clickMap(page, FOREST.center);
-    await expect(selection).toContainText('samostatných celků: 2');
+    await expect(selection).toContainText('samostatných částí: 2');
     await expect(selection.getByRole('listitem')).toHaveText([/^1722\/1,/, /^1722\/8,/, /^1729\/3,/]);
 
     // The second click on a parcel removes it, and so does the button in the list.
@@ -294,12 +294,14 @@ test.describe('on a phone', () => {
         await expect(page.locator('#selection')).toContainText('Počet parcel: 1');
         await expect(page.locator('#panel')).toBeInViewport({ ratio: 1 });
         await expect(page.locator('#selection')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('#selection').evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
         await page.locator('#panel-close').click();
         await expect(page.locator('#selection').getByRole('listitem')).toHaveCount(1);
 
         await filterByJicin(page);
         await expect(page.locator('#filter-result')).toContainText('Ve vybrané oblasti vyhovuje');
         await expect(page.locator('#filter-form')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('#filter-form').evaluate((form) => form.scrollWidth - form.clientWidth)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     });
 });

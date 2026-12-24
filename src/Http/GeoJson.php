@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Parcely\Http;
 
-/** GeoJSON FeatureCollection (RFC 7946) written one feature at a time, so its size does not matter to memory. */
+/** GeoJSON FeatureCollection (RFC 7946) written one feature at a time, never put together in memory as a whole. */
 final class GeoJson
 {
     /**

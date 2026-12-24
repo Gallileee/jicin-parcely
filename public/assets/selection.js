@@ -81,7 +81,7 @@ function showSummary({ count, area_m2: area, blocks }) {
 
     const lines = [`Počet parcel: ${count}`];
     if (count > 1) {
-        lines.push(blocks === 1 ? 'Tvoří jeden souvislý celek.' : `Neleží u sebe, samostatných celků: ${blocks}.`);
+        lines.push(blocks === 1 ? 'Tvoří jeden souvislý celek.' : `Netvoří jeden celek, samostatných částí: ${blocks}.`);
     }
     if (count < ids.length) {
         lines.push(`Parcely, které v datech nejsou: ${ids.length - count}.`);
