@@ -26,18 +26,20 @@ html, body { margin: 0; height: 100%; }
 .layout { position: relative; height: calc(100% - var(--topbar-h)); }
 #map { position: absolute; inset: 0; }
 
+/* Column over the map: the parcel detail and below it the selection. Clicks beside the panels go to the map. */
+.side {
+    position: absolute; top: 12px; left: 12px; bottom: 12px; width: 340px; z-index: 2;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
 .panel {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    width: 340px;
-    max-height: calc(100% - 24px);
+    position: relative;
+    min-height: 0;
     overflow: auto;
+    pointer-events: auto;
     background: var(--bg);
     border-radius: 10px;
     box-shadow: 0 6px 24px rgba(20, 30, 50, .18);
     padding: 18px 18px 14px;
-    z-index: 2;
 }
 .panel[hidden] { display: none; }
 .panel-close {
@@ -58,7 +60,9 @@ html, body { margin: 0; height: 100%; }
 .panel .error { color: var(--accent); }
 
 @media (max-width: 640px) {
-    .panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 55%; }
+    .side { left: 8px; right: 8px; top: 45%; bottom: 8px; width: auto; justify-content: flex-end; }
+    /* Little room for both: next to an open detail the selection shows only its total. */
+    .panel:not([hidden]) + .selection :is(ul, .selection-footer) { display: none; }
 }
 
 .search { position: relative; display: flex; gap: 6px; flex: 1; max-width: 620px; }
@@ -116,3 +120,27 @@ html, body { margin: 0; height: 100%; }
 .filter-result p { margin: 0 0 6px; }
 .filter-actions { display: flex; gap: 8px; }
 .filter .button[hidden] { display: none; }
+
+.selection { flex: 0 1 auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.panel.selection h2 { margin: 0; font-size: 17px; }
+.panel.selection ul { list-style: none; margin: 0 -8px; padding: 0; min-height: 0; overflow: auto; }
+.panel.selection ul:empty { display: none; }
+.selection li { display: flex; align-items: center; }
+.selection-message strong { font-size: 17px; }
+.selection-message p { margin: 2px 0 0; }
+.selection-open { flex: 1; min-width: 0; display: grid; text-align: left; }
+.selection-open small { color: var(--muted); font-size: 13px; }
+.selection-open, .selection-remove { border: 0; border-radius: 5px; background: none; color: var(--ink); font: inherit; padding: 6px 8px; cursor: pointer; }
+.selection-remove { flex: none; width: 40px; height: 40px; font-size: 20px; line-height: 1; color: var(--muted); }
+.selection-open:hover, .selection-remove:hover { background: #f1f3f7; }
+.selection-footer, .selection-exports { display: flex; flex-wrap: wrap; gap: 8px; }
+.selection-exports[hidden] { display: none; }
+.selection .button, #selection-clear, #selection-retry, .selection-add {
+    padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+    color: var(--ink); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer;
+}
+.selection .button { background: var(--ink); border-color: var(--ink); color: #fff; }
+#selection-retry { align-self: start; }
+.selection-add { margin: 10px 0 0 8px; }
+.maplibregl-ctrl-group button.selection-mode { width: auto; height: 36px; padding: 0 12px; color: var(--ink); font: inherit; font-size: 14px; }
+.maplibregl-ctrl-group button.selection-mode[aria-pressed="true"] { background: #0057b8; color: #fff; }

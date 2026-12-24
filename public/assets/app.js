@@ -65,6 +65,7 @@ const map = new maplibregl.Map({
                 attribution: 'Ortofoto © <a href="https://cuzk.gov.cz">ČÚZK</a>',
             },
             selected: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+            selection: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
         },
         layers: [
             { id: 'osm', type: 'raster', source: 'osm' },
@@ -98,6 +99,18 @@ const map = new maplibregl.Map({
                 'source-layer': 'municipalities',
                 maxzoom: 13,
                 paint: { 'line-color': '#1d2433', 'line-width': 1.2 },
+            },
+            {
+                id: 'selection-fill',
+                type: 'fill',
+                source: 'selection',
+                paint: { 'fill-color': '#0057b8', 'fill-opacity': 0.35 },
+            },
+            {
+                id: 'selection-line',
+                type: 'line',
+                source: 'selection',
+                paint: { 'line-color': '#0057b8', 'line-width': 3 },
             },
             {
                 id: 'selected-fill',
@@ -226,12 +239,6 @@ function boundsOf(geometry) {
     return bounds;
 }
 
-map.on('click', 'parcel-fill', (event) => {
-    const id = event.features[0]?.id;
-    if (id !== undefined) {
-        openParcel(id);
-    }
-});
 map.on('mouseenter', 'parcel-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
 map.on('mouseleave', 'parcel-fill', () => { map.getCanvas().style.cursor = ''; });
 

@@ -35,7 +35,8 @@
             </label>
             <div id="filter-result" class="filter-result" aria-live="polite"></div>
             <div class="filter-actions">
-                <a id="filter-export" class="button" download hidden>Stáhnout CSV</a>
+                <a id="filter-csv" class="button" download hidden>Stáhnout CSV</a>
+                <a id="filter-geojson" class="button" download hidden>GeoJSON</a>
                 <button type="reset">Zrušit filtr</button>
             </div>
         </form>
@@ -45,16 +46,32 @@
 <main class="layout">
     <div id="map" aria-label="Mapa parcel"></div>
 
-    <aside id="panel" class="panel" hidden aria-live="polite">
-        <button type="button" class="panel-close" id="panel-close" aria-label="Zavřít">×</button>
-        <div id="panel-body"></div>
-    </aside>
+    <div class="side">
+        <aside id="panel" class="panel" hidden aria-live="polite">
+            <button type="button" class="panel-close" id="panel-close" aria-label="Zavřít">×</button>
+            <div id="panel-body"></div>
+        </aside>
+        <section id="selection" class="panel selection" hidden aria-labelledby="selection-title">
+            <h2 id="selection-title">Vybrané parcely</h2>
+            <div id="selection-message" class="selection-message" tabindex="-1" aria-live="polite">Klikněte do mapy na parcely, které chcete sečíst.</div>
+            <button type="button" id="selection-retry" hidden>Zkusit znovu</button>
+            <ul id="selection-list"></ul>
+            <div class="selection-footer">
+                <span id="selection-actions" class="selection-exports" hidden>
+                    <a id="selection-csv" class="button" download>CSV</a>
+                    <a id="selection-geojson" class="button" download>GeoJSON</a>
+                </span>
+                <button type="button" id="selection-clear">Zrušit výběr</button>
+            </div>
+        </section>
+    </div>
 </main>
 
 <script src="vendor/maplibre-gl/maplibre-gl.js"></script>
 <script src="assets/app.js" type="module"></script>
 <script src="assets/search.js" type="module"></script>
 <script src="assets/filter.js" type="module"></script>
+<script src="assets/selection.js" type="module"></script>
 <script src="assets/controls.js" type="module"></script>
 </body>
 </html>

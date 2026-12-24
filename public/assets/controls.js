@@ -1,5 +1,6 @@
 import { map, styleReady, openParcel, closePanel, LAND_TYPES } from './app.js';
 import { filterParams, restoreFilter } from './filter.js';
+import { restoreSelection, selectedIds } from './selection.js';
 
 /* Legend and base-map switch (OpenStreetMap / ČÚZK orthophoto), drawn as one map control. */
 class LegendControl {
@@ -45,7 +46,7 @@ class LegendControl {
 
 map.addControl(new LegendControl(), 'bottom-right');
 
-/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type>&obec=<code> (or ku=<code>) */
+/* Shareable URL: #map=<zoom>/<lat>/<lon>&parcel=<id>&druh=<codes>&min_vymera=<m²>&ochrana=<type>&obec=<code> (or ku=<code>)&vyber=<ids> */
 let selectedParcel = null;
 
 function writeHash() {
@@ -59,6 +60,9 @@ function writeHash() {
     for (const [name, value] of filterParams()) {
         params.set(name, value);
     }
+    if (selectedIds().length > 0) {
+        params.set('vyber', selectedIds().join(','));
+    }
     history.replaceState(null, '', `#${params.toString().replace(/%2F/g, '/').replace(/%2C/g, ',')}`);
 }
 
@@ -70,6 +74,7 @@ async function readHash() {
     if ([zoom, lat, lon].every(Number.isFinite)) {
         map.jumpTo({ zoom, center: [lon, lat] });
     }
+    restoreSelection(params.get('vyber'));
     const parcel = params.get('parcel');
     if (parcel && /^\d+$/.test(parcel)) {
         openParcel(parcel, { fly: !params.has('map') });
@@ -81,6 +86,7 @@ async function readHash() {
 document.addEventListener('parcel:open', (event) => { selectedParcel = event.detail.id; writeHash(); });
 document.addEventListener('parcel:close', () => { selectedParcel = null; writeHash(); });
 document.addEventListener('filter:change', writeHash);
+document.addEventListener('selection:change', writeHash);
 map.on('moveend', writeHash);
 
 styleReady.then(readHash);
