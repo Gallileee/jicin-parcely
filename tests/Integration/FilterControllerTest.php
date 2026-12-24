@@ -193,6 +193,7 @@ final class FilterControllerTest extends IntegrationTestCase
     {
         yield 'one parcel' => ['1762050604', 1];
         yield 'neighbours' => ['1762034604,1762040604', 1];
+        yield 'neighbours without common border points' => ['1762226604,51991376010', 1];
         yield 'far from each other' => ['1762050604,1753289604', 2];
         yield 'touching only by a corner' => ['1753289604,1753295604', 2];
         yield 'unknown parcel' => ['1', 0];

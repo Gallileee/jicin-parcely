@@ -51,7 +51,7 @@ final readonly class FilterRepository
     /**
      * In how many separate pieces of land the parcels lie; neighbours with a common border make one.
      *
-     * Rounding leaves gaps or overlaps of a few millimetres between neighbours, so every parcel grows by 0.1 first.
+     * Converting coordinates can leave a gap of about a millimetre between neighbours, so every parcel grows by 0.1 first.
      * Shrinking by 0.2 then breaks the thin joint between parcels that touch only by a corner. The unit is
      * a Web Mercator metre, here about 64 cm.
      */
