@@ -8,11 +8,12 @@ use Parcely\Domain\Parcel;
 use Parcely\Domain\ParcelFilter;
 use Parcely\Domain\ParcelNumber;
 use Parcely\Http\Csv;
+use Parcely\Http\GeoJson;
 use Parcely\Http\Request;
 use Parcely\Http\Response;
 use Parcely\Repository\FilterRepository;
 
-/** Both endpoints take the same parameters: druh=<codes>&min_vymera=<m²>&ochrana=<zpf|mimo_zpf|bez_dalsi>&obec=<code>&ku=<code> */
+/** All endpoints take the same parameters: druh=<codes>&min_vymera=<m²>&ochrana=<zpf|mimo_zpf|bez_dalsi>&obec=<code>&ku=<code>&id=<ids> */
 final readonly class FilterController
 {
     private const CSV_HEADER = [
@@ -31,9 +32,14 @@ final readonly class FilterController
      */
     public function summary(Request $request, array $params): Response
     {
-        $summary = $this->parcels->summary(ParcelFilter::fromRequest($request));
+        $filter = ParcelFilter::fromRequest($request);
 
-        return Response::json($summary + ['exportLimit' => FilterRepository::EXPORT_LIMIT]);
+        return Response::json($this->parcels->summary($filter) + [
+            // Joining polygons is slow for thousands of parcels, so only for those chosen one by one.
+            'blocks' => $filter->ids !== null ? $this->parcels->blocks($filter) : null,
+            'exportLimit' => FilterRepository::EXPORT_LIMIT,
+            'geoJsonLimit' => FilterRepository::GEOJSON_LIMIT,
+        ]);
     }
 
     /**
@@ -50,6 +56,52 @@ final readonly class FilterController
             'text/csv; charset=utf-8',
             ['Content-Disposition' => 'attachment; filename="parcely.csv"'],
         );
+    }
+
+    /**
+     * GET /api/filter.geojson – matching parcels with their boundaries, for QGIS and similar programs
+     *
+     * @param array<string, string> $params
+     */
+    public function exportGeoJson(Request $request, array $params): Response
+    {
+        $rows = $this->parcels->export(ParcelFilter::fromRequest($request), withGeometry: true);
+
+        return Response::stream(
+            static fn () => GeoJson::write(fopen('php://output', 'w'), self::features($rows)),
+            'application/geo+json',
+            ['Content-Disposition' => 'attachment; filename="parcely.geojson"'],
+        );
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $rows
+     * @return iterable<array{id: int, geometry: string, properties: array<string, string|int|null>}>
+     */
+    private static function features(iterable $rows): iterable
+    {
+        foreach ($rows as $row) {
+            $number = new ParcelNumber(
+                (int) $row['kmenove_cislo'],
+                $row['pododdeleni'] !== null ? (int) $row['pododdeleni'] : null,
+                (int) $row['druh_cislovani'] === ParcelNumber::BUILDING_NUMBERING,
+            );
+            yield [
+                'id' => (int) $row['id'],
+                'geometry' => $row['geometry'],
+                'properties' => [
+                    'cislo' => (string) $number,
+                    'obec' => $row['obec'],
+                    'ku' => $row['ku'],
+                    'ku_kod' => (int) $row['ku_kod'],
+                    'vymera_m2' => (int) $row['vymera'],
+                    'druh' => $row['druh'],
+                    'vyuziti' => $row['vyuziti'],
+                    'ochrana' => $row['ochrana'],
+                    'nahlizeni_kn' => sprintf(Parcel::CADASTRE_URL, $row['id']),
+                ],
+            ];
+        }
     }
 
     /**

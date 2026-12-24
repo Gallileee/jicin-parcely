@@ -8,7 +8,7 @@ use Parcely\Domain\ParcelFilter;
 
 /**
  * SQL condition for a ParcelFilter over `parcels p`. Tiles, the summary and the export all use this one,
- * so the map, the count and the CSV cannot disagree.
+ * so the map, the count and the exported files cannot disagree.
  */
 final readonly class FilterCondition
 {
@@ -48,6 +48,10 @@ final readonly class FilterCondition
         if ($filter->cadastralArea !== null) {
             $conditions[] = 'p.ku_kod = :ku';
             $params['ku'] = $filter->cadastralArea;
+        }
+        if ($filter->ids !== null) {
+            $conditions[] = 'p.id = ANY (:id::bigint[])';
+            $params['id'] = '{' . implode(',', $filter->ids) . '}';
         }
 
         $this->sql = implode(' AND ', $conditions);

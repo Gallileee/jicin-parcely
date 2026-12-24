@@ -10,6 +10,8 @@ use Parcely\Domain\TileCoordinate;
 final readonly class FilterRepository
 {
     public const EXPORT_LIMIT = 50000;
+    /** Lower than for the CSV: boundaries make a parcel several times longer. */
+    public const GEOJSON_LIMIT = 10000;
 
     public function __construct(private \PDO $pdo)
     {
@@ -47,10 +49,29 @@ final readonly class FilterRepository
     }
 
     /**
-     * Rows for the CSV export, largest parcels first, so a cut export keeps the biggest ones.
+     * In how many separate pieces of land the parcels lie; neighbours with a common border make one.
+     *
+     * Rounding leaves gaps or overlaps of a few millimetres between neighbours, so every parcel grows by 0.1 first.
+     * Shrinking by 0.2 then breaks the thin joint between parcels that touch only by a corner. The unit is
+     * a Web Mercator metre, here about 64 cm.
+     */
+    public function blocks(ParcelFilter $filter): int
+    {
+        $condition = new FilterCondition($filter);
+        $statement = $this->pdo->prepare(sprintf(
+            'SELECT ST_NumGeometries(ST_Buffer(ST_Union(ST_Buffer(p.geom, 0.1)), -0.2)) FROM parcels p WHERE %s',
+            $condition->sql,
+        ));
+        $statement->execute($condition->params);
+
+        return (int) $statement->fetchColumn(); // NULL when no parcel matches
+    }
+
+    /**
+     * Rows for the exports, largest parcels first, so a cut export keeps the biggest ones.
      * The query runs here, before the response starts, so a database error is still a normal error response.
      */
-    public function export(ParcelFilter $filter): \PDOStatement
+    public function export(ParcelFilter $filter, bool $withGeometry = false): \PDOStatement
     {
         $condition = new FilterCondition($filter);
         $statement = $this->pdo->prepare(sprintf(
@@ -58,6 +79,7 @@ final readonly class FilterRepository
                     p.pododdeleni, p.vymera, lt.nazev AS druh, lu.nazev AS vyuziti,
                     (SELECT string_agg(pr.nazev, ' | ' ORDER BY pr.kod)
                        FROM protections pr WHERE pr.kod = ANY (p.ochrana_kody)) AS ochrana
+                    %s
              FROM parcels p
              JOIN cadastral_areas k ON k.kod = p.ku_kod
              JOIN municipalities m ON m.kod = k.obec_kod
@@ -66,8 +88,9 @@ final readonly class FilterRepository
              WHERE %s
              ORDER BY p.vymera DESC, p.id
              LIMIT %d",
+            $withGeometry ? ', ST_AsGeoJSON(ST_ForcePolygonCCW(ST_Transform(p.geom, 4326)), 7) AS geometry' : '',
             $condition->sql,
-            self::EXPORT_LIMIT,
+            $withGeometry ? self::GEOJSON_LIMIT : self::EXPORT_LIMIT,
         ));
         $statement->execute($condition->params);
 

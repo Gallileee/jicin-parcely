@@ -48,6 +48,21 @@ final class FilterControllerTest extends IntegrationTestCase
         return array_map(static fn (string $line): array => str_getcsv($line, ';', escape: ''), array_slice($lines, 1));
     }
 
+    /**
+     * @param array<string, string> $query
+     * @return array<string, mixed> decoded GeoJSON
+     */
+    private function exportGeoJson(array $query): array
+    {
+        $response = $this->controller()->exportGeoJson(new Request('GET', '/api/filter.geojson', $query), []);
+        self::assertSame('application/geo+json', $response->headers['Content-Type']);
+        self::assertSame('attachment; filename="parcely.geojson"', $response->headers['Content-Disposition']);
+        ob_start();
+        $response->send();
+
+        return json_decode((string) ob_get_clean(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
     /** @return iterable<string, array{array<string, string>, string}> */
     public static function filters(): iterable
     {
@@ -67,6 +82,7 @@ final class FilterControllerTest extends IntegrationTestCase
             ['ku' => (string) self::JICIN_CADASTRAL_AREA, 'druh' => '2'],
             'ku_kod = 659541 AND druh_pozemku_kod = 2',
         ];
+        yield 'chosen parcels' => [['id' => '1762050604,1762048604'], 'id IN (1762050604, 1762048604)'];
     }
 
     /** @param array<string, string> $query */
@@ -128,6 +144,69 @@ final class FilterControllerTest extends IntegrationTestCase
         self::assertSame($sorted, $areas);
         self::assertGreaterThanOrEqual(20000, min($areas));
         self::assertSame(['orná půda'], array_values(array_unique(array_column($rows, 8))));
+    }
+
+    public function testGeoJsonHasTheSameParcelsAsTheCsv(): void
+    {
+        $collection = $this->exportGeoJson(self::ARABLE);
+        $csvIds = array_map('intval', array_column($this->exportRows(self::ARABLE), 0));
+
+        self::assertSame('FeatureCollection', $collection['type']);
+        self::assertSame($csvIds, array_column($collection['features'], 'id'));
+        self::assertSame(
+            ['type' => 'FeatureCollection', 'features' => []],
+            $this->exportGeoJson(self::ARABLE + ['ochrana' => 'mimo_zpf']),
+        );
+    }
+
+    public function testGeoJsonFeature(): void
+    {
+        [$feature] = $this->exportGeoJson(['id' => '1762050604'])['features'];
+
+        self::assertSame('MultiPolygon', $feature['geometry']['type']);
+        $ring = $feature['geometry']['coordinates'][0][0];
+        self::assertEqualsWithDelta([15.3826, 50.4458], $ring[0], 0.01); // longitude first, in degrees
+        self::assertSame($ring[0], end($ring));
+        self::assertGreaterThan(0, self::signedArea($ring), 'RFC 7946 wants outer rings counterclockwise');
+        self::assertSame(
+            ['1729/3', 'Jičín', 'Jičín', 659541, 110131, 'lesní pozemek'],
+            array_map(
+                static fn (string $name): mixed => $feature['properties'][$name],
+                ['cislo', 'obec', 'ku', 'ku_kod', 'vymera_m2', 'druh'],
+            ),
+        );
+    }
+
+    /** @param list<array{float, float}> $ring */
+    private static function signedArea(array $ring): float
+    {
+        $area = 0.0;
+        for ($i = 1; $i < count($ring); $i++) {
+            $area += $ring[$i - 1][0] * $ring[$i][1] - $ring[$i][0] * $ring[$i - 1][1];
+        }
+
+        return $area / 2;
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function selections(): iterable
+    {
+        yield 'one parcel' => ['1762050604', 1];
+        yield 'neighbours' => ['1762034604,1762040604', 1];
+        yield 'far from each other' => ['1762050604,1753289604', 2];
+        yield 'touching only by a corner' => ['1753289604,1753295604', 2];
+        yield 'unknown parcel' => ['1', 0];
+    }
+
+    #[DataProvider('selections')]
+    public function testCountsBlocksOfChosenParcels(string $ids, int $blocks): void
+    {
+        self::assertSame($blocks, $this->summary(['id' => $ids])['blocks']);
+    }
+
+    public function testBlocksAreNotCountedForAWholeFilter(): void
+    {
+        self::assertNull($this->summary(self::ARABLE)['blocks']);
     }
 
     /** The map must show exactly as many parcels as the summary promises for that zoom. */

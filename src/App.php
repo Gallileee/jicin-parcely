@@ -49,6 +49,7 @@ final class App
         $filter = static fn (): FilterController => new FilterController(new FilterRepository($pdo->get()));
         $router->get('/api/filter', static fn (Request $r, array $p): Response => $filter()->summary($r, $p));
         $router->get('/api/filter.csv', static fn (Request $r, array $p): Response => $filter()->export($r, $p));
+        $router->get('/api/filter.geojson', static fn (Request $r, array $p): Response => $filter()->exportGeoJson($r, $p));
 
         return $router;
     }
