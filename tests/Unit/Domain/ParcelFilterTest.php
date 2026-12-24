@@ -22,10 +22,12 @@ final class ParcelFilterTest extends TestCase
     {
         $filter = self::filter([
             'druh' => '7,8', 'min_vymera' => '20000', 'ochrana' => 'mimo_zpf', 'obec' => '572659', 'ku' => '659541',
+            'id' => '1762050604,97638797010',
         ]);
 
         self::assertSame([[7, 8], 20000, 'mimo_zpf'], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
         self::assertSame([572659, 659541], [$filter->municipality, $filter->cadastralArea]);
+        self::assertSame([1762050604, 97638797010], $filter->ids);
     }
 
     public function testMissingParametersDoNotFilter(): void
@@ -33,7 +35,7 @@ final class ParcelFilterTest extends TestCase
         $filter = self::filter([]);
 
         self::assertSame([null, null, null], [$filter->landTypes, $filter->minAreaM2, $filter->protection]);
-        self::assertSame([null, null], [$filter->municipality, $filter->cadastralArea]);
+        self::assertSame([null, null, null], [$filter->municipality, $filter->cadastralArea, $filter->ids]);
     }
 
     /** @return iterable<string, array{array<string, string>}> */
@@ -52,6 +54,11 @@ final class ParcelFilterTest extends TestCase
         yield 'municipality by name' => [['obec' => 'Jičín']];
         yield 'cadastral area with too many digits' => [['ku' => '6595410']];
         yield 'empty municipality' => [['obec' => '']];
+        yield 'no parcel' => [['id' => '']];
+        yield 'SQL in parcels' => [['id' => '1) OR (1=1']];
+        yield 'array literal in parcels' => [['id' => '1},{2']];
+        yield 'parcel over the bigint range' => [['id' => '9999999999999999999']];
+        yield 'too many parcels' => [['id' => implode(',', range(1, 101))]];
     }
 
     /** @param array<string, string> $query */

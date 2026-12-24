@@ -3,6 +3,9 @@ import { clickMap, drawn, expect, expectParcelDrawn, filterByJicin, test } from 
 
 /* Numbers come from tests/fixture/data.sql: 160 parcels of Jičín, 35 of them arable land. */
 const FOREST = { id: 1762050604, center: [15.38263, 50.44578], view: '/#map=16/50.44578/15.38263' };
+// Two neighbours, together 68 544 m². The forest above does not touch them.
+const FIELDS = [{ id: 1762034604, center: [15.38569, 50.44723] }, { id: 1762040604, center: [15.38753, 50.44769] }];
+const FIELDS_VIEW = '/#map=15.5/50.4468/15.3850';
 const ARABLE = 2;
 const ARABLE_COUNT = 35;
 
@@ -143,6 +146,105 @@ test('export downloads the filtered parcels', async ({ page }) => {
     expect(rows.every((row) => row.includes('orná půda'))).toBe(true);
 });
 
+test('export to GeoJSON holds the same parcels with their boundaries', async ({ page }) => {
+    await page.goto('/#ku=659541&druh=2');
+    await page.locator('#filter-toggle').click();
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link', { name: 'GeoJSON' }).click(),
+    ]);
+    const { features } = JSON.parse(await readFile(await download.path(), 'utf8'));
+
+    expect(download.suggestedFilename()).toBe('parcely.geojson');
+    expect(features).toHaveLength(ARABLE_COUNT);
+    expect(features.every(({ geometry }) => geometry.type === 'MultiPolygon')).toBe(true);
+});
+
+test('choosing parcels adds up their area and says whether they lie together', async ({ page }) => {
+    const selection = page.getByRole('region', { name: 'Vybrané parcely' });
+    await page.goto(FIELDS_VIEW);
+    await expectParcelDrawn(page, FIELDS[0].id);
+    await page.getByRole('button', { name: 'Vybírat parcely' }).click();
+    await expect(selection).toContainText('Klikněte do mapy');
+
+    await clickMap(page, FIELDS[0].center);
+    await clickMap(page, FIELDS[1].center);
+    await expect(selection).toContainText(/68\s544 m² \(6,85 ha\)/);
+    await expect(selection).toContainText('Tvoří jeden souvislý celek.');
+    await expect.poll(async () => (await drawn(page, 'selection-fill')).length).toBe(2);
+    await expect(page.locator('#panel')).toBeHidden();
+
+    await clickMap(page, FOREST.center);
+    await expect(selection).toContainText('samostatných částí: 2');
+    await expect(selection.getByRole('listitem')).toHaveText([/^1722\/1,/, /^1722\/8,/, /^1729\/3,/]);
+
+    // The second click on a parcel removes it, and so does the button in the list.
+    await clickMap(page, FIELDS[0].center);
+    await selection.getByRole('button', { name: 'Odebrat parcelu 1729/3' }).click();
+    await expect(selection.getByRole('listitem')).toHaveText([/^1722\/8,/]);
+    await expect(page).toHaveURL(/vyber=1762040604$/);
+
+    await selection.getByRole('button', { name: 'Zrušit výběr' }).click();
+    await expect(selection).toBeHidden();
+    await expect.poll(async () => (await drawn(page, 'selection-fill')).length).toBe(0);
+    await clickMap(page, FOREST.center); // back to opening the detail
+    await expect(page.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
+});
+
+test('shared URL opens the selection, also with parcels the filter hides', async ({ page }) => {
+    const selection = page.getByRole('region', { name: 'Vybrané parcely' });
+    await page.goto(`/#map=15.5/50.4468/15.3850&druh=10&vyber=${FIELDS[0].id},${FIELDS[1].id},1,abc`);
+
+    await expect(selection).toContainText('Počet parcel: 2');
+    await expect(selection).toContainText('Parcely, které v datech nejsou: 1.');
+    await expect.poll(async () => (await drawn(page, 'selection-fill')).length).toBe(2);
+    await page.locator('#filter-toggle').click();
+    await page.getByLabel('Druh pozemku').selectOption('vodní plocha'); // replaces the tiles, not the selection
+    await expect(page).toHaveURL(/druh=11/);
+    await expect.poll(async () => (await drawn(page, 'selection-fill')).length).toBe(2);
+
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        selection.getByRole('link', { name: 'CSV' }).click(),
+    ]);
+    expect((await readFile(await download.path(), 'utf8')).trimEnd().split('\r\n')).toHaveLength(3);
+});
+
+test('a parcel can be added from its detail', async ({ page }) => {
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}`);
+    await page.getByRole('button', { name: 'Přidat do výběru' }).press('Enter');
+    await expect(page.getByRole('region', { name: 'Vybrané parcely' })).toContainText('Počet parcel: 1');
+    await page.getByRole('button', { name: 'Odebrat z výběru' }).press('Enter');
+    await expect(page.getByRole('region', { name: 'Vybrané parcely' })).toBeHidden();
+});
+
+test('a full selection leaves the detail readable and says why nothing more can be added', async ({ page }) => {
+    const { features } = await (await page.request.get('/api/filter.geojson')).json();
+    const hundred = features.map(({ id }) => id).filter((id) => id !== FOREST.id).slice(0, 100);
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}&vyber=${hundred}`);
+    await expect(page.locator('#selection')).toContainText('Počet parcel: 100');
+
+    const full = page.getByRole('button', { name: 'Výběr je plný (100 parcel)' });
+    await expect(full).toBeDisabled();
+    await expect(full).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('#panel').boundingBox()).height).toBeGreaterThan(300);
+
+    await page.locator('#selection').getByRole('listitem').first().getByRole('button', { name: 'Odebrat' }).click();
+    await expect(page.getByRole('button', { name: 'Přidat do výběru' })).toBeEnabled();
+});
+
+test('a failed selection can be loaded again', async ({ page, context }) => {
+    const selection = page.getByRole('region', { name: 'Vybrané parcely' });
+    await context.route(/api\/filter\?id=/, (route) => route.fulfill({ status: 503, body: '{}' }));
+    await page.goto(`${FIELDS_VIEW}&vyber=${FIELDS[0].id}`);
+    await expect(selection).toContainText('Výběr se nepodařilo načíst.');
+    await expect(selection.getByRole('link', { name: 'CSV' })).toBeHidden();
+
+    await context.unroute(/api\/filter\?id=/);
+    await selection.getByRole('button', { name: 'Zkusit znovu' }).click();
+    await expect(selection).toContainText('Počet parcel: 1');
+});
+
 test('shared URL opens the same view, parcel and filter', async ({ page, context }) => {
     await page.goto(FOREST.view);
     await expectParcelDrawn(page, FOREST.id);
@@ -202,9 +304,19 @@ test.describe('on a phone', () => {
         await expect(page.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
         await expect(page.locator('#panel')).toBeInViewport({ ratio: 1 });
 
+        // The detail and the selection share the bottom of the screen.
+        await page.getByRole('button', { name: 'Přidat do výběru' }).click();
+        await expect(page.locator('#selection')).toContainText('Počet parcel: 1');
+        await expect(page.locator('#panel')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('#selection')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('#selection').evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+        await page.locator('#panel-close').click();
+        await expect(page.locator('#selection').getByRole('listitem')).toHaveCount(1);
+
         await filterByJicin(page);
         await expect(page.locator('#filter-result')).toContainText('Ve vybrané oblasti vyhovuje');
         await expect(page.locator('#filter-form')).toBeInViewport({ ratio: 1 });
+        expect(await page.locator('#filter-form').evaluate((form) => form.scrollWidth - form.clientWidth)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     });
 });

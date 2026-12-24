@@ -1,7 +1,7 @@
 import { map, numberFormat, tileUrl, LAND_TYPES } from './app.js';
 import { areasLoaded } from './search.js';
 
-/* Filter form. The server filters the tiles, the count and the CSV by the same parameters. */
+/* Filter form. The server filters the tiles, the count and the exports by the same parameters. */
 const M2_PER_HA = 10000;
 const FIRST_PARCEL_ZOOM = 10;
 
@@ -9,7 +9,8 @@ const form = document.getElementById('filter-form');
 const { druh, vymera, ochrana, oblast } = form.elements;
 const toggle = document.getElementById('filter-toggle');
 const result = document.getElementById('filter-result');
-const exportLink = document.getElementById('filter-export');
+const csvLink = document.getElementById('filter-csv');
+const geoJsonLink = document.getElementById('filter-geojson');
 const areaChoice = document.getElementById('filter-area-choice');
 
 druh.append(...LAND_TYPES.map((type) => new Option(type.name, type.codes.join(','))));
@@ -152,7 +153,8 @@ async function applyFilter() {
             throw new Error();
         }
         summary = await response.json();
-        exportLink.href = `api/filter.csv?${active}`;
+        csvLink.href = `api/filter.csv?${active}`;
+        geoJsonLink.href = `api/filter.geojson?${active}`;
         showResult();
     } catch (error) {
         if (error.name !== 'AbortError') {
@@ -164,7 +166,8 @@ async function applyFilter() {
 
 /** The count is for the whole district or the chosen area; far zooms draw only bigger parcels, so say how many are on the map. */
 function showResult() {
-    exportLink.hidden = !settled || summary === null || summary.count === 0;
+    csvLink.hidden = !settled || summary === null || summary.count === 0;
+    geoJsonLink.hidden = csvLink.hidden;
     if (!settled) {
         result.textContent = 'Zadání není dokončené, mapa ukazuje předchozí výběr.';
         return;
@@ -192,6 +195,9 @@ function showResult() {
     }
     if (summary.count > summary.exportLimit) {
         lines.push(`CSV bude obsahovat jen ${numberFormat.format(summary.exportLimit)} největších.`);
+    }
+    if (summary.count > summary.geoJsonLimit) {
+        lines.push(`GeoJSON bude obsahovat jen ${numberFormat.format(summary.geoJsonLimit)} největších.`);
     }
     result.replaceChildren(...lines.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
 }

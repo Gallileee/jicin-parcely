@@ -10,6 +10,8 @@ use Parcely\Domain\TileCoordinate;
 final readonly class FilterRepository
 {
     public const EXPORT_LIMIT = 50000;
+    /** Lower than for the CSV: boundaries make a parcel several times longer. */
+    public const GEOJSON_LIMIT = 10000;
 
     public function __construct(private \PDO $pdo)
     {
@@ -47,10 +49,43 @@ final readonly class FilterRepository
     }
 
     /**
-     * Rows for the CSV export, largest parcels first, so a cut export keeps the biggest ones.
+     * In how many separate pieces of land the parcels lie; neighbours with a common border make one.
+     *
+     * Neighbours are two parcels where at least 0.5 of the border of one runs within 0.02 of the other. The tolerance
+     * is there because converting coordinates can leave a gap of about a millimetre, the minimum length because
+     * parcels touching only by a corner are not neighbours. The unit is a Web Mercator metre, here about 64 cm.
+     */
+    public function blocks(ParcelFilter $filter): int
+    {
+        $condition = new FilterCondition($filter);
+        // Every parcel is also paired with itself, so one without neighbours is in the result too.
+        $statement = $this->pdo->prepare(sprintf(
+            'WITH chosen AS (SELECT p.id, ST_MakeValid(p.geom) AS geom FROM parcels p WHERE %s)
+             SELECT a.id, b.id AS neighbour_id
+             FROM chosen a JOIN chosen b ON a.id = b.id OR ST_DWithin(a.geom, b.geom, 0.02)
+             WHERE a.id = b.id OR ST_Length(ST_Intersection(ST_Boundary(a.geom), ST_Buffer(b.geom, 0.02))) >= 0.5',
+            $condition->sql,
+        ));
+        $statement->execute($condition->params);
+
+        // Each parcel starts as its own block; every pair of neighbours joins their two blocks into one.
+        $pairs = $statement->fetchAll();
+        $blockOf = array_column($pairs, 'id', 'id');
+        foreach ($pairs as ['id' => $id, 'neighbour_id' => $neighbourId]) {
+            $joined = $blockOf[$neighbourId];
+            foreach (array_keys($blockOf, $joined, true) as $member) {
+                $blockOf[$member] = $blockOf[$id];
+            }
+        }
+
+        return count(array_unique($blockOf));
+    }
+
+    /**
+     * Rows for the exports, largest parcels first, so a cut export keeps the biggest ones.
      * The query runs here, before the response starts, so a database error is still a normal error response.
      */
-    public function export(ParcelFilter $filter): \PDOStatement
+    public function export(ParcelFilter $filter, bool $withGeometry = false): \PDOStatement
     {
         $condition = new FilterCondition($filter);
         $statement = $this->pdo->prepare(sprintf(
@@ -58,6 +93,7 @@ final readonly class FilterRepository
                     p.pododdeleni, p.vymera, lt.nazev AS druh, lu.nazev AS vyuziti,
                     (SELECT string_agg(pr.nazev, ' | ' ORDER BY pr.kod)
                        FROM protections pr WHERE pr.kod = ANY (p.ochrana_kody)) AS ochrana
+                    %s
              FROM parcels p
              JOIN cadastral_areas k ON k.kod = p.ku_kod
              JOIN municipalities m ON m.kod = k.obec_kod
@@ -66,8 +102,9 @@ final readonly class FilterRepository
              WHERE %s
              ORDER BY p.vymera DESC, p.id
              LIMIT %d",
+            $withGeometry ? ', ST_AsGeoJSON(ST_ForcePolygonCCW(ST_Transform(p.geom, 4326)), 7) AS geometry' : '',
             $condition->sql,
-            self::EXPORT_LIMIT,
+            $withGeometry ? self::GEOJSON_LIMIT : self::EXPORT_LIMIT,
         ));
         $statement->execute($condition->params);
 

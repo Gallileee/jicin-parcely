@@ -13,17 +13,21 @@ final readonly class ParcelFilter
     /** In the agricultural land fund (ZPF) / not in it / nothing beyond the usual ZPF and forest protection. */
     public const PROTECTIONS = ['zpf', 'mimo_zpf', 'bez_dalsi'];
 
-    /** @param list<int>|null $landTypes codes of druh pozemku */
+    /**
+     * @param list<int>|null $landTypes codes of druh pozemku
+     * @param list<int>|null $ids       parcels chosen one by one, at most 100
+     */
     private function __construct(
         public ?array $landTypes,
         public ?int $minAreaM2,
         public ?string $protection,
         public ?int $municipality,
         public ?int $cadastralArea,
+        public ?array $ids,
     ) {
     }
 
-    /** Reads `druh` (codes separated by commas), `min_vymera` (m²), `ochrana`, `obec` and `ku` (RÚIAN codes). */
+    /** Reads `druh` and `id` (numbers separated by commas), `min_vymera` (m²), `ochrana`, `obec` and `ku` (RÚIAN codes). */
     public static function fromRequest(Request $request): self
     {
         $landTypes = $request->query('druh');
@@ -31,6 +35,7 @@ final readonly class ParcelFilter
         $protection = $request->query('ochrana');
         $municipality = $request->query('obec');
         $cadastralArea = $request->query('ku');
+        $ids = $request->query('id');
 
         // The D modifier stops "$" from accepting a trailing newline.
         if (
@@ -39,6 +44,7 @@ final readonly class ParcelFilter
             || ($protection !== null && !in_array($protection, self::PROTECTIONS, true))
             || ($municipality !== null && preg_match('~^\d{6}$~D', $municipality) !== 1)
             || ($cadastralArea !== null && preg_match('~^\d{6}$~D', $cadastralArea) !== 1)
+            || ($ids !== null && preg_match('~^\d{1,18}(,\d{1,18}){0,99}$~D', $ids) !== 1)
         ) {
             throw new HttpException(400, 'invalid_filter');
         }
@@ -49,6 +55,7 @@ final readonly class ParcelFilter
             $protection,
             $municipality !== null ? (int) $municipality : null,
             $cadastralArea !== null ? (int) $cadastralArea : null,
+            $ids !== null ? array_map('intval', explode(',', $ids)) : null,
         );
     }
 }

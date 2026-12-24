@@ -7,6 +7,7 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
 ![Detail parcely nad ortofotem](docs/screenshot-parcel.jpg)
 ![Filtr: orná půda od 2 ha bez další ochrany](docs/screenshot-filter.jpg)
 ![Filtr: orná půda v obci Hořice](docs/screenshot-area.jpg)
+![Výběr tří parcel se součtem výměry (testovací výřez dat)](docs/screenshot-selection.jpg)
 
 ## Co aplikace umí
 
@@ -21,10 +22,14 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
   bez další ochrany). Mapa ukáže jen vyhovující parcely, panel jejich počet a celkovou výměru. Obec i KÚ se dají napsat
   bez diakritiky a mapa se na ně přesune. Když se tak jmenuje obec i KÚ (`Jičín`), aplikace se zeptá, které myslíte.
 - **Export do CSV** pro Excel: vyhovující parcely od největší, nejvýš 50 000. Když jich je víc, panel to napíše.
+- **Export do GeoJSON** pro QGIS a jiné mapové programy: tytéž parcely i s hranicemi, nejvýš 10 000.
+- **Výběr více parcel**: tlačítko „Vybírat parcely“ přepne klikání do mapy na vybírání, druhý klik parcelu odebere.
+  Panel ukáže seznam, celkovou výměru a jestli parcely **tvoří jeden souvislý celek**. Výběr (nejvýš 100 parcel) jde
+  stáhnout jako CSV i GeoJSON. Nalezenou parcelu přidá tlačítko v jejím detailu.
 - **Přepínač podkladu**: OpenStreetMap, nebo ortofoto ČÚZK.
-- **Sdílitelný odkaz**: pohled, vybraná parcela i filtr se ukládají do URL
+- **Sdílitelný odkaz**: pohled, otevřená parcela, filtr i výběr se ukládají do URL
   (`#map=17/50.33536/15.60571&parcel=1678206604`, `#map=11.3/50.4/15.42&druh=2&min_vymera=20000&ochrana=bez_dalsi`,
-  `#druh=2&ku=659541`).
+  `#druh=2&ku=659541`, `#vyber=1762034604,1762040604`).
 - U mapy je uvedeno datum dat (např. „stav k 30. 11. 2026“).
 
 ## Předpoklady
@@ -79,7 +84,7 @@ V GitHub Actions (`.github/workflows/tests.yml`) běží obojí v tomtéž Docke
 `tests/fixture/data.sql`: 160 skutečných parcel z Jičína a zjednodušené hranice všech obcí a KÚ. Výřez vytvořil
 dotaz `tests/fixture/extract.sql`. Nahrává se do samostatné databáze `parcely_test`, protože `db/schema.sql` tabulky maže.
 
-**Testy v prohlížeči** (Playwright, složka `e2e/`) projdou klik na parcelu, hledání, filtr, export, sdílený odkaz a šířku
+**Testy v prohlížeči** (Playwright, složka `e2e/`) projdou klik na parcelu, hledání, filtr, výběr parcel, exporty, sdílený odkaz a šířku
 375 px. Jako jediné potřebují Node.js (22 nebo novější), aplikace sama ne. Běží nad stejným výřezem dat ve vlastním kontejneru
 `app-e2e` (port 8081), takže se nedotknou naimportovaných dat ani jejich dlaždic:
 
@@ -111,22 +116,33 @@ flowchart LR
 | `GET /api/parcels/{id}` | detail parcely včetně geometrie pro zvýraznění |
 | `GET /api/search?ku=…&cislo=…` | hledání parcely (max. 20 výsledků) |
 | `GET /api/areas` | seznam obcí a KÚ okresu s ohraničením, pro našeptávač hledání i filtr |
-| `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi`, `obec` a `ku` jsou kódy RÚIAN |
+| `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi`, `obec` a `ku` jsou kódy RÚIAN, `id` jsou čísla nejvýš 100 parcel oddělená čárkou (pak odpověď obsahuje i počet souvislých celků `blocks`) |
 | `GET /api/filter.csv?…` | tytéž parcely jako CSV |
+| `GET /api/filter.geojson?…` | tytéž parcely i s hranicemi jako GeoJSON |
 | `GET /tiles/filtered/{z}/{x}/{y}.pbf?…` | dlaždice jen s vyhovujícími parcelami |
 | `GET /api/meta` | datum dat a verze dlaždic (kvůli cache v prohlížeči) |
+
+**Co se stane při výběru parcel:**
+
+1. Klik do mapy předá číslo parcely modulu `selection.js`. Ten ho přidá do seznamu, nebo ho z něj odebere.
+2. Prohlížeč pošle dva dotazy se stejným seznamem: `/api/filter?id=…` vrátí počet, výměru a počet celků,
+   `/api/filter.geojson?id=…` údaje a hranice parcel.
+3. Na serveru je `id` jen další podmínka filtru (`ParcelFilter` ji ověří, `FilterCondition` přeloží do SQL).
+   Součet, CSV i GeoJSON proto fungují pro výběr i pro filtr stejným kódem.
+4. Hranice se nakreslí do mapy, údaje do seznamu a čísla parcel do adresy (`vyber=…`).
 
 ### Struktura
 
 ```
 public/index.php          front controller (bootstrap + router + převod chyb na JSON)
 public/.htaccess          existující soubor (dlaždice z cache, statika) servíruje Apache, zbytek jde do PHP
-public/assets/            frontend: app.js (mapa, panel), search.js, filter.js, controls.js (legenda, podklad, URL)
+public/assets/            frontend: app.js (mapa, panel), search.js, filter.js, selection.js (výběr parcel),
+                          controls.js (legenda, podklad, URL)
 src/App.php               composition root – jediné místo, kde se skládají routy a závislosti
-src/Http/                 Request, Response, Router, HttpException, ErrorHandler, Csv
+src/Http/                 Request, Response, Router, HttpException, ErrorHandler, Csv, GeoJson
 src/Controller/           Tile, Parcel, Search, Filter, Meta
 src/Repository/           SQL: TileRepository (MVT), ParcelRepository, SearchRepository,
-                          FilterRepository, FilterCondition (podmínka WHERE společná pro mapu, počet i CSV)
+                          FilterRepository, FilterCondition (podmínka WHERE společná pro mapu, počet i exporty)
 src/Domain/               TileCoordinate, ParcelNumber, ParcelFilter, Parcel, Building (hodnotové objekty bez závislostí)
 src/Infrastructure/       Database (PDO z env), TileCache (atomický zápis)
 bin/warm-tiles.php        předgenerování cache pro bbox okresu, vypíše statistiku
@@ -201,6 +217,20 @@ Excel z parcely `12/5` udělal datum. Text začínající `=`, `+`, `-` nebo `@`
 vzorec. PHP řádky posílá rovnou do výstupu; dotaz doběhne ještě před prvním řádkem, takže chyba databáze skončí
 normální chybovou odpovědí, ne useknutým souborem.
 
+**GeoJSON po jedné parcele.** PHP zapisuje parcelu za parcelou a celý text nikdy neskládá dohromady; v paměti je jen
+výsledek dotazu v ovladači databáze. Hranice převede do JSON rovnou PostGIS (`ST_AsGeoJSON`) a PHP je jen vloží. Podle normy
+(RFC 7946) jsou souřadnice ve WGS84 a vnější hranice jde proti směru hodinových ručiček. Limit je nižší než u CSV,
+protože parcela s hranicemi zabere zhruba 1 kB.
+
+**Souvislý celek podle délky společné hranice.** Pro výkup je důležité, jestli pozemky leží u sebe. Dvě parcely jsou
+sousedé, když aspoň 0,5 jednotky (asi 32 cm) hranice jedné vede nejvýš 0,02 jednotky (asi 1 cm) od druhé. Tolerance je
+potřeba, protože když sousedé nemají na společné hranici stejné body, vznikne mezi nimi převodem souřadnic mezera kolem
+milimetru. Minimální délka vyřadí parcely, které se dotýkají jen rohem: přes roh se z jedné na druhou nedostanete. Dvojice
+sousedů najde PostGIS a PHP z nich složí celky: na začátku je každá parcela sama a každá dvojice spojí dva celky do jednoho.
+Na testovacím výřezu mají všechny dvojice sousedů společné aspoň 0,9 jednotky, dotyky rohem nejvýš 0,16. První verze parcely zvětšila,
+sloučila a zmenšila; ostrý úhel mezi parcelami ale brala jako spojení. Porovnává se každá parcela s každou, proto se celky
+počítají jen pro výběr, ne pro celý filtr. Pozemky oddělené cestou nebo potokem jsou dva celky.
+
 **Naměřená čísla** (notebook, Docker Desktop na Windows):
 
 | | |
@@ -214,14 +244,14 @@ normální chybovou odpovědí, ne useknutým souborem.
 | filtrovaná dlaždice (z10–z13, tři různé filtry) | medián 2–20 ms, nejvýš 99 ms v PHP a DB |
 | export 4 818 parcel / 50 000 parcel (10 MB) | ~0,2 s / ~0,7 s |
 
-**Čisté PHP bez frameworku.** Zadání ho preferuje a pro osm endpointů by framework přidal víc kódu, než ušetří.
+**Čisté PHP bez frameworku.** Zadání ho preferuje a pro devět endpointů by framework přidal víc kódu, než ušetří.
 Aby kód zůstal čitelný: `declare(strict_types=1)`, malé třídy s jednou odpovědností, žádný globální stav,
 jediný composition root (`App`), prepared statements, chyby jako JSON se stabilním kódem (`invalid_tile`,
 `parcel_not_found`…). Když nejede databáze, API vrátí 503 (jen při chybě spojení; ostatní chyby DB jsou 500) a nevypíše interní detaily. Spojení s DB se
 otevírá líně (`Lazy`), takže dlaždice z cache a 404 databázi vůbec nepotřebují.
 
-**Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří čtyři malé
-ES moduly. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
+**Frontend bez build kroku.** MapLibre GL JS je uložený přímo v repu (`public/vendor`) a zbytek tvoří pět malých
+ES modulů. Pro jednu stránku by bundler jen přidal krok navíc ke spuštění.
 
 **Testy mapy bez porovnávání pixelů.** Mapa se kreslí na canvas, takže v HTML žádné parcely nejsou. Test si proto v prohlížeči
 naimportuje stejný modul `app.js` jako stránka, dostane tutéž mapu a zeptá se jí, které parcely právě kreslí
@@ -257,7 +287,7 @@ a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na intern
   ani strojově dostupná není. Teď vede na vlastníky odkaz do Nahlížení do KN.
 - **Průběžná aktualizace**: místo úplného importu stahovat denní změnové soubory VFR a cache invalidovat
   jen pro dotčené dlaždice.
-- **Výběr více parcel** přímo v mapě, filtr podle více obcí najednou a export i do GeoJSON.
+- **Filtr podle více obcí** najednou a výběr parcel tažením přes mapu.
 - **BPEJ a bonitace** (jsou ve VFR jako bonitované díly) pro odhad ceny zemědělské půdy.
 - Generalizace s topologií (`ST_CoverageSimplify` z PostGIS 3.6), aby mezi zjednodušenými sousedními
   parcelami na malých zoomech nevznikaly mezery.
