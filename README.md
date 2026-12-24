@@ -222,13 +222,14 @@ výsledek dotazu v ovladači databáze. Hranice převede do JSON rovnou PostGIS 
 (RFC 7946) jsou souřadnice ve WGS84 a vnější hranice jde proti směru hodinových ručiček. Limit je nižší než u CSV,
 protože parcela s hranicemi zabere zhruba 1 kB.
 
-**Souvislý celek: zvětšit, sloučit, zmenšit.** Pro výkup je důležité, jestli pozemky leží u sebe. Pouhé sloučení
-(`ST_Union`) nestačí: když sousedé nemají na společné hranici stejné body, vznikne mezi nimi převodem souřadnic mezera
-kolem milimetru. Každá parcela se proto nejdřív zvětší asi
-o 6 cm (`ST_Buffer`), pak se sloučí a výsledek se zmenší asi o 13 cm. Tím se přeruší úzký krček mezi parcelami, které se
-dotýkají jen rohem, protože přes roh se z jedné na druhou nedostanete. Zbylé plochy se spočítají. Na testovacím výřezu to
-oddělilo všech 16 dvojic s dotykem jen v rohu od 280 ostatních sousedů. Pro 100 parcel výřezu trvá celá odpověď 0,1–0,3 s; pro celý filtr
-se celky nepočítají, slučovat tisíce polygonů by bylo pomalé. Pozemky oddělené cestou nebo potokem jsou dva celky.
+**Souvislý celek podle délky společné hranice.** Pro výkup je důležité, jestli pozemky leží u sebe. Dvě parcely jsou
+sousedé, když aspoň 0,5 jednotky (asi 32 cm) hranice jedné vede nejvýš 0,02 jednotky (asi 1 cm) od druhé. Tolerance je
+potřeba, protože když sousedé nemají na společné hranici stejné body, vznikne mezi nimi převodem souřadnic mezera kolem
+milimetru. Minimální délka vyřadí parcely, které se dotýkají jen rohem: přes roh se z jedné na druhou nedostanete. Dvojice
+sousedů najde PostGIS a PHP z nich složí celky: na začátku je každá parcela sama a každá dvojice spojí dva celky do jednoho.
+Na testovacím výřezu mají všechny dvojice sousedů společné aspoň 0,9 jednotky, dotyky rohem nejvýš 0,16. První verze parcely zvětšila,
+sloučila a zmenšila; ostrý úhel mezi parcelami ale brala jako spojení. Porovnává se každá parcela s každou, proto se celky
+počítají jen pro výběr, ne pro celý filtr. Pozemky oddělené cestou nebo potokem jsou dva celky.
 
 **Naměřená čísla** (notebook, Docker Desktop na Windows):
 

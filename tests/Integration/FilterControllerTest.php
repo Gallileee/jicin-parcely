@@ -193,9 +193,12 @@ final class FilterControllerTest extends IntegrationTestCase
     {
         yield 'one parcel' => ['1762050604', 1];
         yield 'neighbours' => ['1762034604,1762040604', 1];
-        yield 'neighbours without common border points' => ['1762226604,51991376010', 1];
         yield 'far from each other' => ['1762050604,1753289604', 2];
         yield 'touching only by a corner' => ['1753289604,1753295604', 2];
+        yield 'touching by a corner with a sharp gap' => ['1762226604,51991376010', 2];
+        yield 'invalid geometry' => ['1761768604', 1];
+        yield 'invalid geometry and a distant parcel' => ['1761768604,1762088604', 2];
+        yield 'the same parcel twice' => ['1762034604,1762034604', 1];
         yield 'unknown parcel' => ['1', 0];
     }
 
@@ -203,6 +206,40 @@ final class FilterControllerTest extends IntegrationTestCase
     public function testCountsBlocksOfChosenParcels(string $ids, int $blocks): void
     {
         self::assertSame($blocks, $this->summary(['id' => $ids])['blocks']);
+    }
+
+    /** @return iterable<string, array{list<string>, int}> polygons in metres of S-JTSK, the system of the cadastre */
+    public static function drawnParcels(): iterable
+    {
+        $field = '0 0,200 37,200 -100,0 -100,0 0';
+        yield 'millimetre gap: the border points of one are missing in the other' => [
+            [$field, '60 11.1,140 25.9,140 90,60 90,60 11.1'], 1,
+        ];
+        yield 'corner with a gap of 10 degrees' => [['0 0,100 0,100 -50,0 -50,0 0', '0 0,100 17.6,100 60,0 60,0 0'], 2];
+        yield 'chain' => [['0 0,9 0,9 9,0 9,0 0', '9 0,18 0,18 9,9 9,9 0', '18 0,27 0,27 9,18 9,18 0'], 1];
+        yield 'road between' => [['0 0,9 0,9 9,0 9,0 0', '12 0,21 0,21 9,12 9,12 0'], 2];
+    }
+
+    /** @param list<string> $polygons */
+    #[DataProvider('drawnParcels')]
+    public function testCountsBlocksOfDrawnParcels(array $polygons, int $blocks): void
+    {
+        $pdo = self::pdo();
+        $pdo->beginTransaction(); // never committed, so the data stays as it was
+        try {
+            $insert = $pdo->prepare(
+                "INSERT INTO parcels (id, ku_kod, kmenove_cislo, druh_cislovani, vymera, druh_pozemku_kod, area, geom, label_point)
+                 SELECT ?, 659541, 1, 2, 1, 2, ST_Area(g), ST_Multi(g), ST_PointOnSurface(g)
+                 FROM (SELECT ST_Transform(ST_Translate(ST_GeomFromText(?, 5514), -672000, -1018000), 3857) AS g) t"
+            );
+            foreach ($polygons as $i => $points) {
+                $insert->execute([$i + 1, "POLYGON(($points))"]);
+            }
+
+            self::assertSame($blocks, $this->summary(['id' => implode(',', range(1, count($polygons)))])['blocks']);
+        } finally {
+            $pdo->rollBack();
+        }
     }
 
     public function testBlocksAreNotCountedForAWholeFilter(): void

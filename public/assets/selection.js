@@ -174,14 +174,19 @@ const detailButton = Object.assign(document.createElement('button'), { type: 'bu
 let openedParcel = null;
 
 function updateDetailButton() {
-    detailButton.textContent = ids.includes(openedParcel) ? 'Odebrat z výběru' : 'Přidat do výběru';
+    const chosen = ids.includes(openedParcel);
+    detailButton.disabled = !chosen && ids.length === MAX_PARCELS;
+    detailButton.textContent = chosen ? 'Odebrat z výběru' : 'Přidat do výběru';
+    if (detailButton.disabled) {
+        detailButton.textContent = `Výběr je plný (${MAX_PARCELS} parcel)`;
+    }
 }
 
 detailButton.addEventListener('click', () => toggleParcel(openedParcel));
 document.addEventListener('parcel:open', (event) => {
     openedParcel = event.detail.id;
     updateDetailButton();
-    document.getElementById('panel-body').append(detailButton);
+    document.querySelector('#panel-body .subtitle').after(detailButton); // near the top, so it needs no scrolling
 });
 
 document.getElementById('selection-clear').addEventListener('click', () => {

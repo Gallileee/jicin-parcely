@@ -51,20 +51,34 @@ final readonly class FilterRepository
     /**
      * In how many separate pieces of land the parcels lie; neighbours with a common border make one.
      *
-     * Converting coordinates can leave a gap of about a millimetre between neighbours, so every parcel grows by 0.1 first.
-     * Shrinking by 0.2 then breaks the thin joint between parcels that touch only by a corner. The unit is
-     * a Web Mercator metre, here about 64 cm.
+     * Neighbours are two parcels where at least 0.5 of the border of one runs within 0.02 of the other. The tolerance
+     * is there because converting coordinates can leave a gap of about a millimetre, the minimum length because
+     * parcels touching only by a corner are not neighbours. The unit is a Web Mercator metre, here about 64 cm.
      */
     public function blocks(ParcelFilter $filter): int
     {
         $condition = new FilterCondition($filter);
+        // Every parcel is also paired with itself, so one without neighbours is in the result too.
         $statement = $this->pdo->prepare(sprintf(
-            'SELECT ST_NumGeometries(ST_Buffer(ST_Union(ST_Buffer(p.geom, 0.1)), -0.2)) FROM parcels p WHERE %s',
+            'WITH chosen AS (SELECT p.id, ST_MakeValid(p.geom) AS geom FROM parcels p WHERE %s)
+             SELECT a.id, b.id AS neighbour_id
+             FROM chosen a JOIN chosen b ON a.id = b.id OR ST_DWithin(a.geom, b.geom, 0.02)
+             WHERE a.id = b.id OR ST_Length(ST_Intersection(ST_Boundary(a.geom), ST_Buffer(b.geom, 0.02))) >= 0.5',
             $condition->sql,
         ));
         $statement->execute($condition->params);
 
-        return (int) $statement->fetchColumn(); // NULL when no parcel matches
+        // Each parcel starts as its own block; every pair of neighbours joins their two blocks into one.
+        $pairs = $statement->fetchAll();
+        $blockOf = array_column($pairs, 'id', 'id');
+        foreach ($pairs as ['id' => $id, 'neighbour_id' => $neighbourId]) {
+            $joined = $blockOf[$neighbourId];
+            foreach (array_keys($blockOf, $joined, true) as $member) {
+                $blockOf[$member] = $blockOf[$id];
+            }
+        }
+
+        return count(array_unique($blockOf));
     }
 
     /**

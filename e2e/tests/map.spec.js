@@ -218,6 +218,21 @@ test('a parcel can be added from its detail', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'Vybrané parcely' })).toBeHidden();
 });
 
+test('a full selection leaves the detail readable and says why nothing more can be added', async ({ page }) => {
+    const { features } = await (await page.request.get('/api/filter.geojson')).json();
+    const hundred = features.map(({ id }) => id).filter((id) => id !== FOREST.id).slice(0, 100);
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}&vyber=${hundred}`);
+    await expect(page.locator('#selection')).toContainText('Počet parcel: 100');
+
+    const full = page.getByRole('button', { name: 'Výběr je plný (100 parcel)' });
+    await expect(full).toBeDisabled();
+    await expect(full).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('#panel').boundingBox()).height).toBeGreaterThan(300);
+
+    await page.locator('#selection').getByRole('listitem').first().getByRole('button', { name: 'Odebrat' }).click();
+    await expect(page.getByRole('button', { name: 'Přidat do výběru' })).toBeEnabled();
+});
+
 test('a failed selection can be loaded again', async ({ page, context }) => {
     const selection = page.getByRole('region', { name: 'Vybrané parcely' });
     await context.route(/api\/filter\?id=/, (route) => route.fulfill({ status: 503, body: '{}' }));

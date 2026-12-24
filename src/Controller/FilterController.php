@@ -35,7 +35,7 @@ final readonly class FilterController
         $filter = ParcelFilter::fromRequest($request);
 
         return Response::json($this->parcels->summary($filter) + [
-            // Joining polygons is slow for thousands of parcels, so only for those chosen one by one.
+            // Compares every parcel with every other, so only for those chosen one by one.
             'blocks' => $filter->ids !== null ? $this->parcels->blocks($filter) : null,
             'exportLimit' => FilterRepository::EXPORT_LIMIT,
             'geoJsonLimit' => FilterRepository::GEOJSON_LIMIT,
