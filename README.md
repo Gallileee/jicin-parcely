@@ -280,6 +280,10 @@ a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na intern
   prázdně. Se 4 px² je jich 2 514 a dlaždice jsou pořád malé.
 - Dlaždice předgenerované pod rootem měly adresáře, do kterých pak Apache (www-data) nemohl zapsat.
   Proto se `warm-tiles` spouští jako `www-data` a chyba zápisu do cache už nikdy neshodí požadavek.
+- **Apache posílal JavaScript nekomprimovaný**, i když komprese byla zapnutá: Debian dává souborům `.js` typ
+  `text/javascript`, ne `application/javascript`. První otevření stránky teď stáhne 306 kB místo 1,1 MB (bez dlaždic a podkladové mapy).
+  Komprimovaným souborům navíc Apache přidává k ETagu `-gzip` a sám ho pak nepozná, takže místo 304 posílal
+  celé soubory. Řeší to `DeflateAlterETag NoChange`.
 
 ### Co bych s víc časem řešil jinak nebo navíc
 
