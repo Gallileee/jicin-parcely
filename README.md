@@ -212,6 +212,10 @@ mapa kreslí 1 459“ při pohledu na okres).
 **Bez nového indexu.** Vyzkoušel jsem index `(druh_pozemku_kod, vymera)`: dotaz na ornou půdu od 2 ha zrychlil z 33 ms
 na 5 ms. Celá odpověď trvá kolem 150–250 ms i bez něj, takže nestál za zásah do už naimportované databáze.
 
+**Názvy až pro vybrané parcely.** Export nejdřív vybere nejvýš 50 000 (u GeoJSON 10 000) největších parcel a teprve k nim hledá
+názvy. Způsoby ochrany připojuje přes `LEFT JOIN LATERAL`: kombinací kódů je v okrese jen 565, takže si je PostgreSQL pamatuje
+(uzel `Memoize`) a neskládá text pro každou parcelu znovu. Dotaz na 50 000 parcel to zrychlilo zhruba třikrát, řádky jsou stejné.
+
 **CSV pro český Excel.** Středník, UTF-8 s BOM, konce řádků CRLF. Kmenové číslo a poddělení jsou dva sloupce, jinak by
 Excel z parcely `12/5` udělal datum. Text začínající `=`, `+`, `-` nebo `@` dostane apostrof, aby se nespustil jako
 vzorec. PHP řádky posílá rovnou do výstupu; dotaz doběhne ještě před prvním řádkem, takže chyba databáze skončí
@@ -284,6 +288,12 @@ a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na intern
   `text/javascript`, ne `application/javascript`. První otevření stránky teď stáhne 306 kB místo 1,1 MB (bez dlaždic a podkladové mapy).
   Komprimovaným souborům navíc Apache přidává k ETagu `-gzip` a sám ho pak nepozná, takže místo 304 posílal
   celé soubory. Řeší to `DeflateAlterETag NoChange`.
+- **Každá geometrie v dlaždici se počítala dvakrát.** Podmínka `WHERE t.geom IS NOT NULL` kolem `ST_AsMVTGeom` vypadá neškodně, ale
+  PostgreSQL poddotaz rozbalí a výraz spočítá jednou pro podmínku a podruhé pro výsledek. `ST_AsMVT` přitom řádky bez geometrie
+  vynechává sám. Bez podmínky vznikají stejné dlaždice asi za 60 % času.
+- **Klik na parcelu brzdily soubory, ne databáze.** Dotaz trvá asi 1 ms, ale PHP při každém požadavku ověřovalo na disku Windows
+  připojeném do kontejneru 27 souborů po 1–2 ms. `optimize-autoloader` v `composer.json` 10 z nich ušetří; kdo už má `vendor/`
+  z dřívějška, spustí znovu `composer install`.
 
 ### Co bych s víc časem řešil jinak nebo navíc
 
