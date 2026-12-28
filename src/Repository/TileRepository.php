@@ -125,10 +125,14 @@ final readonly class TileRepository
         return sprintf('ST_AsMVTGeom(%s, bounds.env, %d, %d, true) AS geom', $geometry, self::EXTENT, self::BUFFER);
     }
 
+    /**
+     * ST_AsMVT leaves out rows without geometry (outside the tile, or too small for it) by itself. With
+     * "WHERE t.geom IS NOT NULL" here PostgreSQL would cut and simplify every geometry twice.
+     */
     private function layer(string $name, string $featureId, string $select): string
     {
         return sprintf(
-            "SELECT COALESCE(ST_AsMVT(t, '%s', %d, 'geom', '%s'), ''::bytea) FROM (%s) t WHERE t.geom IS NOT NULL",
+            "SELECT COALESCE(ST_AsMVT(t, '%s', %d, 'geom', '%s'), ''::bytea) FROM (%s) t",
             $name,
             self::EXTENT,
             $featureId,

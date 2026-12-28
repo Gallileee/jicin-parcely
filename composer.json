@@ -17,5 +17,5 @@
     "autoload-dev": {
         "psr-4": { "Parcely\\Tests\\": "tests/" }
     },
-    "config": { "sort-packages": true }
+    "config": { "optimize-autoloader": true, "sort-packages": true }
 }

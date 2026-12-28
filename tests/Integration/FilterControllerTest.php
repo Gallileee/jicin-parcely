@@ -146,6 +146,21 @@ final class FilterControllerTest extends IntegrationTestCase
         self::assertSame(['orná půda'], array_values(array_unique(array_column($rows, 8))));
     }
 
+    public function testExportNamesTheProtectionsOfEveryParcel(): void
+    {
+        $names = self::pdo()->query('SELECT kod, nazev FROM protections ORDER BY kod')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $codes = self::pdo()->query('SELECT id, array_to_json(ochrana_kody) FROM parcels WHERE ku_kod = ' . self::JICIN_CADASTRAL_AREA)
+            ->fetchAll(\PDO::FETCH_KEY_PAIR);
+
+        $exported = array_column($this->exportRows(['ku' => (string) self::JICIN_CADASTRAL_AREA]), 10, 0);
+
+        self::assertCount(count($codes), $exported);
+        foreach ($exported as $id => $protections) {
+            $own = array_intersect_key($names, array_flip(json_decode($codes[$id])));
+            self::assertSame(implode(' | ', $own), $protections, "parcel $id");
+        }
+    }
+
     public function testGeoJsonHasTheSameParcelsAsTheCsv(): void
     {
         $collection = $this->exportGeoJson(self::ARABLE);
