@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Parcely\Tests\Integration;
 
 use Parcely\Controller\TileController;
+use Parcely\Domain\TileCoordinate;
 use Parcely\Http\HttpException;
 use Parcely\Http\Request;
 use Parcely\Http\Response;
@@ -53,6 +54,40 @@ final class TileControllerTest extends IntegrationTestCase
 
         self::assertSame(200, $response->status);
         self::assertGreaterThan(1024, strlen($response->body));
+    }
+
+    /** Below z15 simplifying is the most expensive part of a tile, so every parcel may go through it only once. */
+    public function testEveryParcelIsSimplifiedOnlyOnce(): void
+    {
+        $pdo = self::pdo();
+        $tile = TileCoordinate::fromStrings(...self::tileAt(...self::JICIN, z: 13));
+        $parcels = $pdo->prepare('SELECT count(*) FROM parcels
+            WHERE geom && ST_TileEnvelope(:z, :x, :y, margin => 64.0 / 4096) AND area >= :area');
+        $parcels->execute(['z' => $tile->z, 'x' => $tile->x, 'y' => $tile->y, 'area' => TileRepository::minArea($tile)]);
+
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec("SET LOCAL track_functions = 'all'");
+            $pdo->exec('SET LOCAL max_parallel_workers_per_gather = 0'); // calls in parallel workers are not counted here
+            (new TileRepository($pdo))->render($tile);
+            $calls = $pdo->query("SELECT calls FROM pg_stat_xact_user_functions WHERE funcname = 'st_simplifypreservetopology'")
+                ->fetchColumn();
+        } finally {
+            $pdo->rollBack();
+        }
+
+        self::assertGreaterThan(0, $calls);
+        self::assertSame((int) $parcels->fetchColumn(), (int) $calls);
+    }
+
+    /** A parcel can touch the tile's bounding box and still have nothing in the tile; it must not get into it. */
+    public function testParcelsWithoutGeometryInTheTileAreLeftOut(): void
+    {
+        $mvt = self::pdo()->query("SELECT ST_AsMVT(t, 'parcels', 4096, 'geom', 'id') = ST_AsMVT(t, 'parcels', 4096, 'geom', 'id')
+                FILTER (WHERE t.geom IS NOT NULL)
+            FROM (VALUES (1::bigint, 2, ST_MakePoint(1, 1)), (3::bigint, 4, NULL)) t (id, druh, geom)")->fetchColumn();
+
+        self::assertTrue($mvt);
     }
 
     public function testTileOutsideDistrictIsEmpty(): void

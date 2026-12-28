@@ -84,24 +84,26 @@ final readonly class FilterRepository
     /**
      * Rows for the exports, largest parcels first, so a cut export keeps the biggest ones.
      * The query runs here, before the response starts, so a database error is still a normal error response.
+     *
+     * The inner query picks the parcels, so names and geometry are looked up only for the exported ones. The names of
+     * the protections are joined, not a subquery in SELECT: PostgreSQL can then remember them for each of the few
+     * hundred combinations of codes (Memoize) instead of putting them together again for every parcel.
      */
     public function export(ParcelFilter $filter, bool $withGeometry = false): \PDOStatement
     {
         $condition = new FilterCondition($filter);
         $statement = $this->pdo->prepare(sprintf(
             "SELECT p.id, m.nazev AS obec, k.nazev AS ku, k.kod AS ku_kod, p.druh_cislovani, p.kmenove_cislo,
-                    p.pododdeleni, p.vymera, lt.nazev AS druh, lu.nazev AS vyuziti,
-                    (SELECT string_agg(pr.nazev, ' | ' ORDER BY pr.kod)
-                       FROM protections pr WHERE pr.kod = ANY (p.ochrana_kody)) AS ochrana
+                    p.pododdeleni, p.vymera, lt.nazev AS druh, lu.nazev AS vyuziti, o.ochrana
                     %s
-             FROM parcels p
+             FROM (SELECT p.* FROM parcels p WHERE %s ORDER BY p.vymera DESC, p.id LIMIT %d) p
              JOIN cadastral_areas k ON k.kod = p.ku_kod
              JOIN municipalities m ON m.kod = k.obec_kod
              JOIN land_types lt ON lt.kod = p.druh_pozemku_kod
              LEFT JOIN land_uses lu ON lu.kod = p.zpusob_vyuziti_kod
-             WHERE %s
-             ORDER BY p.vymera DESC, p.id
-             LIMIT %d",
+             LEFT JOIN LATERAL (SELECT string_agg(pr.nazev, ' | ' ORDER BY pr.kod) AS ochrana
+                                FROM protections pr WHERE pr.kod = ANY (p.ochrana_kody)) o ON TRUE
+             ORDER BY p.vymera DESC, p.id",
             $withGeometry ? ', ST_AsGeoJSON(ST_ForcePolygonCCW(ST_Transform(p.geom, 4326)), 7) AS geometry' : '',
             $condition->sql,
             $withGeometry ? self::GEOJSON_LIMIT : self::EXPORT_LIMIT,
