@@ -43,6 +43,38 @@ test('search finds a parcel without diacritics and moves the map to it', async (
     await expect(page).toHaveURL(/map=1[678]/);
 });
 
+for (const [late, number, answer] of [
+    ['list of parcels', '1854', null],
+    ['single parcel', '1854/2', null],
+    ['error', '1854', { status: 500, body: '' }],
+]) {
+    test(`a late ${late} of an earlier search does not replace the last one`, async ({ page }) => {
+        let release;
+        const released = new Promise((resolve) => { release = resolve; });
+        await page.route(/api\/search\?.*cislo=1854/, async (route) => {
+            await released;
+            await (answer ? route.fulfill(answer) : route.continue());
+        });
+        await page.goto('/');
+        await page.getByLabel('Katastrální území', { exact: true }).fill('jicin');
+        const earlier = page.waitForRequest(/api\/search/);
+        await page.getByLabel('Číslo parcely').fill(number);
+        await page.getByRole('button', { name: 'Najít' }).click();
+        await earlier;
+        await page.getByLabel('Číslo parcely').fill('777777');
+        await page.getByRole('button', { name: 'Najít' }).click();
+
+        const results = page.locator('#search-results');
+        await expect(results).toHaveText('Parcela nebyla nalezena.');
+        release();
+        await page.waitForTimeout(1000); // the earlier answer arrives now
+        await expect(results).toBeVisible();
+        await expect(results).toHaveText('Parcela nebyla nalezena.');
+        await expect(page.locator('#panel')).toBeHidden();
+        await expect(page).not.toHaveURL(/parcel=/);
+    });
+}
+
 test('filter by land type and area changes the map and the count', async ({ page }) => {
     await page.goto(FOREST.view);
     await expectParcelDrawn(page, FOREST.id);
