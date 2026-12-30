@@ -5,20 +5,24 @@ declare(strict_types=1);
 namespace Parcely\Tests\Integration;
 
 use Parcely\Controller\SearchController;
+use Parcely\Domain\ParcelNumber;
 use Parcely\Http\HttpException;
 use Parcely\Http\Request;
 use Parcely\Repository\SearchRepository;
 
 final class SearchControllerTest extends IntegrationTestCase
 {
-    /** @return list<array<string, mixed>> */
+    /** @return list<array<string, mixed>> the found parcels, after checking that none is missing without notice */
     private function search(array $query): array
     {
         $controller = new SearchController(new SearchRepository(self::pdo()));
         $response = $controller->search(new Request('GET', '/api/search', $query), []);
         self::assertSame(200, $response->status);
 
-        return json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+        $found = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+        self::assertCount($found['total'], $found['parcels']);
+
+        return $found['parcels'];
     }
 
     public function testFindsParcelIgnoringAccentsAndCase(): void
@@ -50,6 +54,31 @@ final class SearchControllerTest extends IntegrationTestCase
         self::assertGreaterThan(1, count($all));
         self::assertCount(1, $one);
         self::assertSame('1854/42', $one[0]['number']);
+    }
+
+    /** The number with the most subdivisions: 34 parcels in the test data, 245 in the whole district. */
+    public function testListsEverySubdivisionWithWhatTellsThemApart(): void
+    {
+        [$ku, $number, $count] = self::pdo()->query(
+            'SELECT ku_kod, kmenove_cislo, count(*) FROM parcels GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 1'
+        )->fetch(\PDO::FETCH_NUM);
+
+        $found = $this->search(['ku' => (string) $ku, 'cislo' => (string) $number]);
+
+        self::assertGreaterThan(20, $count);
+        self::assertCount((int) $count, $found);
+        $official = self::pdo()->query(
+            "SELECT p.vymera, lt.nazev FROM parcels p JOIN land_types lt ON lt.kod = p.druh_pozemku_kod WHERE p.id = {$found[0]['id']}"
+        )->fetch(\PDO::FETCH_NUM);
+        self::assertSame([(int) $official[0], $official[1]], [$found[0]['area_m2'], $found[0]['landType']]);
+    }
+
+    public function testSaysHowManyParcelsTheLimitCut(): void
+    {
+        $found = (new SearchRepository(self::pdo()))->findParcels('659541', ParcelNumber::parse('1854'), limit: 3);
+
+        self::assertCount(3, $found['parcels']);
+        self::assertGreaterThanOrEqual(34, $found['total']);
     }
 
     public function testNothingFoundIsEmptyList(): void

@@ -1,4 +1,4 @@
-import { map, numberFormat, openParcel, closePanel } from './app.js';
+import { map, numberFormat, areasDiffer, mapAreaText, openParcel, closePanel } from './app.js';
 
 /* Selection of several parcels. The server treats it as a filter by `id`, so the total and the exports are the same endpoints. */
 const MAX_PARCELS = 100; // the server accepts no more
@@ -64,7 +64,7 @@ async function loadSelection() {
             return response.json();
         }));
         showParcels(parcels);
-        showSummary(summary);
+        showSummary(summary, parcels.features);
     } catch (error) {
         if (error.name !== 'AbortError') {
             showParcels(NO_FEATURES); // an old list next to a new selection would lie
@@ -74,12 +74,16 @@ async function loadSelection() {
     }
 }
 
-function showSummary({ count, area_m2: area, blocks }) {
+function showSummary({ count, area_m2: area, blocks }, parcels) {
+    const mapArea = parcels.reduce((sum, { properties }) => sum + properties.vymera_z_hranic_m2, 0);
     const hectares = numberFormat.format(Math.round(area / 100) / 100);
     const total = document.createElement('strong');
     total.textContent = `${numberFormat.format(area)} m² (${hectares} ha)`;
 
     const lines = [`Počet parcel: ${count}`];
+    if (areasDiffer(area, mapArea)) {
+        lines.push(`Výměra z hranic: ${mapAreaText(area, mapArea)}.`);
+    }
     if (count > 1) {
         lines.push(blocks === 1 ? 'Tvoří jeden souvislý celek.' : `Netvoří jeden celek, samostatných částí: ${blocks}.`);
     }

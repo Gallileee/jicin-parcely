@@ -1,4 +1,4 @@
-import { openParcel } from './app.js';
+import { numberFormat, openParcel } from './app.js';
 
 const slot = document.getElementById('search-slot');
 slot.innerHTML = `
@@ -56,27 +56,34 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
-    if (found.length === 0) {
+    const { total, parcels } = found;
+    if (total === 0) {
         showMessage('Parcela nebyla nalezena.');
         return;
     }
-    if (found.length === 1) {
+    if (total === 1) {
         results.hidden = true;
-        openParcel(found[0].id, { fly: true });
+        openParcel(parcels[0].id, { fly: true });
         return;
     }
 
-    results.replaceChildren(...found.map((parcel) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = `${parcel.number} – k. ú. ${parcel.cadastralArea.nazev}`;
+    showMessage(`Nalezeno parcel: ${numberFormat.format(total)}${parcels.length < total
+        ? `, seznam jich ukazuje prvních ${numberFormat.format(parcels.length)}. Zadejte i číslo za lomítkem.`
+        : ''}`);
+    results.append(...parcels.map((parcel) => {
+        const button = Object.assign(document.createElement('button'), {
+            type: 'button', textContent: `${parcel.number} – k. ú. ${parcel.cadastralArea.nazev}`,
+        });
+        button.append(Object.assign(document.createElement('small'), {
+            textContent: `${parcel.landType}, ${numberFormat.format(parcel.area_m2)} m²`,
+        }));
         button.addEventListener('click', () => {
             results.hidden = true;
             openParcel(parcel.id, { fly: true });
         });
         return button;
     }));
-    results.hidden = false;
+    results.scrollTop = 0; // a longer list before could be scrolled down
 });
 
 document.addEventListener('click', (event) => {

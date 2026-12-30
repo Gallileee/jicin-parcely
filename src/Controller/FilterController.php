@@ -18,7 +18,7 @@ final readonly class FilterController
 {
     private const CSV_HEADER = [
         'ID parcely', 'Obec', 'Katastrální území', 'Kód KÚ', 'Číslování', 'Kmenové číslo', 'Poddělení',
-        'Výměra (m²)', 'Druh pozemku', 'Způsob využití', 'Způsob ochrany', 'Nahlížení do KN',
+        'Výměra (m²)', 'Výměra z hranic (m²)', 'Druh pozemku', 'Způsob využití', 'Způsob ochrany', 'Nahlížení do KN',
     ];
 
     public function __construct(private FilterRepository $parcels)
@@ -95,6 +95,7 @@ final readonly class FilterController
                     'ku' => $row['ku'],
                     'ku_kod' => (int) $row['ku_kod'],
                     'vymera_m2' => (int) $row['vymera'],
+                    'vymera_z_hranic_m2' => (int) $row['vymera_z_hranic'],
                     'druh' => $row['druh'],
                     'vyuziti' => $row['vyuziti'],
                     'ochrana' => $row['ochrana'],
@@ -116,7 +117,7 @@ final readonly class FilterController
             yield [
                 $row['id'], $row['obec'], $row['ku'], $row['ku_kod'],
                 (int) $row['druh_cislovani'] === ParcelNumber::BUILDING_NUMBERING ? 'stavební' : 'pozemková',
-                $row['kmenove_cislo'], $row['pododdeleni'], $row['vymera'],
+                $row['kmenove_cislo'], $row['pododdeleni'], $row['vymera'], $row['vymera_z_hranic'],
                 $row['druh'], $row['vyuziti'], $row['ochrana'], sprintf(Parcel::CADASTRE_URL, $row['id']),
             ];
         }
