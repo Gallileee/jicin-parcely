@@ -36,13 +36,18 @@ function showMessage(text) {
     results.hidden = false;
 }
 
+let lastSearch = new AbortController();
+
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    lastSearch.abort(); // a slow answer must not replace the result of this search
+    lastSearch = new AbortController();
+    const { signal } = lastSearch;
     const params = new URLSearchParams({ ku: kuInput.value.trim(), cislo: numberInput.value.trim() });
 
     let found;
     try {
-        const response = await fetch(`api/search?${params}`);
+        const response = await fetch(`api/search?${params}`, { signal });
         if (response.status === 400) {
             showMessage('Zadejte katastrální území a číslo parcely, např. 1854/42 nebo st. 12.');
             return;
@@ -52,6 +57,9 @@ form.addEventListener('submit', async (event) => {
         }
         found = await response.json();
     } catch {
+        if (signal.aborted) {
+            return;
+        }
         showMessage('Hledání se nepodařilo.');
         return;
     }
