@@ -168,11 +168,27 @@ function esc(value) {
 
 export const numberFormat = new Intl.NumberFormat('cs-CZ');
 
+/** The official area and the one the boundaries enclose are rarely equal; only a difference over 5 % (and 5 m²) is worth a warning. */
+export function areasDiffer(official, fromMap) {
+    return Math.abs(fromMap - official) > Math.max(5, official * 0.05);
+}
+
+/** Area enclosed by the boundaries, compared with the official one when they differ. */
+export function mapAreaText(official, fromMap) {
+    const area = `${numberFormat.format(fromMap)} m²`;
+    if (!areasDiffer(official, fromMap)) {
+        return area;
+    }
+    const difference = numberFormat.format(Math.abs(fromMap - official));
+    return `${area}, o ${difference} m² ${fromMap > official ? 'víc' : 'méně'} než zapsaná`;
+}
+
 function renderParcel(p) {
     const rows = [
         ['Katastrální území', `${p.cadastralArea.nazev} (${p.cadastralArea.kod})`],
         ['Obec', p.municipality.nazev],
         ['Výměra', `${numberFormat.format(p.area_m2)} m²`],
+        ['Výměra z hranic', mapAreaText(p.area_m2, p.map_area_m2)],
         ['Druh pozemku', p.landType.nazev],
         ['Způsob využití', p.landUse ? p.landUse.nazev : '—'],
     ];

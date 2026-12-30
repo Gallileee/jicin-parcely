@@ -94,7 +94,7 @@ final readonly class FilterRepository
         $condition = new FilterCondition($filter);
         $statement = $this->pdo->prepare(sprintf(
             "SELECT p.id, m.nazev AS obec, k.nazev AS ku, k.kod AS ku_kod, p.druh_cislovani, p.kmenove_cislo,
-                    p.pododdeleni, p.vymera, lt.nazev AS druh, lu.nazev AS vyuziti, o.ochrana
+                    p.pododdeleni, p.vymera, %s AS vymera_z_hranic, lt.nazev AS druh, lu.nazev AS vyuziti, o.ochrana
                     %s
              FROM (SELECT p.* FROM parcels p WHERE %s ORDER BY p.vymera DESC, p.id LIMIT %d) p
              JOIN cadastral_areas k ON k.kod = p.ku_kod
@@ -104,6 +104,7 @@ final readonly class FilterRepository
              LEFT JOIN LATERAL (SELECT string_agg(pr.nazev, ' | ' ORDER BY pr.kod) AS ochrana
                                 FROM protections pr WHERE pr.kod = ANY (p.ochrana_kody)) o ON TRUE
              ORDER BY p.vymera DESC, p.id",
+            ParcelRepository::MAP_AREA_SQL,
             $withGeometry ? ', ST_AsGeoJSON(ST_ForcePolygonCCW(ST_Transform(p.geom, 4326)), 7) AS geometry' : '',
             $condition->sql,
             $withGeometry ? self::GEOJSON_LIMIT : self::EXPORT_LIMIT,

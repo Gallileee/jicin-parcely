@@ -143,7 +143,7 @@ final class FilterControllerTest extends IntegrationTestCase
         self::assertCount($this->summary(self::ARABLE)['count'], $rows);
         self::assertSame($sorted, $areas);
         self::assertGreaterThanOrEqual(20000, min($areas));
-        self::assertSame(['orná půda'], array_values(array_unique(array_column($rows, 8))));
+        self::assertSame(['orná půda'], array_values(array_unique(array_column($rows, 9))));
     }
 
     public function testExportNamesTheProtectionsOfEveryParcel(): void
@@ -152,7 +152,7 @@ final class FilterControllerTest extends IntegrationTestCase
         $codes = self::pdo()->query('SELECT id, array_to_json(ochrana_kody) FROM parcels WHERE ku_kod = ' . self::JICIN_CADASTRAL_AREA)
             ->fetchAll(\PDO::FETCH_KEY_PAIR);
 
-        $exported = array_column($this->exportRows(['ku' => (string) self::JICIN_CADASTRAL_AREA]), 10, 0);
+        $exported = array_column($this->exportRows(['ku' => (string) self::JICIN_CADASTRAL_AREA]), 11, 0);
 
         self::assertCount(count($codes), $exported);
         foreach ($exported as $id => $protections) {
@@ -190,6 +190,15 @@ final class FilterControllerTest extends IntegrationTestCase
                 ['cislo', 'obec', 'ku', 'ku_kod', 'vymera_m2', 'druh'],
             ),
         );
+        self::assertEqualsWithDelta(110131, $feature['properties']['vymera_z_hranic_m2'], 110);
+    }
+
+    public function testCsvHasTheAreaFromTheBoundariesNextToTheOfficialOne(): void
+    {
+        [$row] = $this->exportRows(['id' => '1762050604']);
+
+        self::assertSame('110131', $row[7]);
+        self::assertEqualsWithDelta(110131, (int) $row[8], 110);
     }
 
     /** @param list<array{float, float}> $ring */

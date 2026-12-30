@@ -17,6 +17,7 @@ test('clicking a parcel shows its details', async ({ page }) => {
     const panel = page.locator('#panel');
     await expect(panel.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
     await expect(panel).toContainText(/110\s131 m²/);
+    await expect(panel).toContainText(/Výměra z hranic\s*110\s128 m²(?!,)/);
     await expect(panel).toContainText('lesní pozemek');
     await expect.poll(async () => (await drawn(page, 'selected-fill')).length).toBe(1);
     await expect(page).toHaveURL(/parcel=1762050604/);
@@ -31,7 +32,11 @@ test('search finds a parcel without diacritics and moves the map to it', async (
     await page.getByLabel('Katastrální území', { exact: true }).fill('jicin');
     await page.getByLabel('Číslo parcely').fill('1854');
     await page.getByRole('button', { name: 'Najít' }).click();
-    await page.getByRole('button', { name: '1854/2 – k. ú. Jičín', exact: true }).click();
+    // Every subdivision is in the list, each with what tells it apart from the others.
+    const results = page.locator('#search-results');
+    await expect(results).toContainText('Nalezeno parcel: 34');
+    await expect(results.getByRole('button')).toHaveCount(34);
+    await results.getByRole('button', { name: /^1854\/2 – k. ú. Jičín\s*\D+, [\d\s]+ m²$/ }).click();
 
     await expect(page.getByRole('heading', { name: 'Parcela 1854/2' })).toBeVisible();
     await expect.poll(async () => (await drawn(page, 'selected-fill')).length).toBe(1);
@@ -189,6 +194,24 @@ test('choosing parcels adds up their area and says whether they lie together', a
     await expect.poll(async () => (await drawn(page, 'selection-fill')).length).toBe(0);
     await clickMap(page, FOREST.center); // back to opening the detail
     await expect(page.getByRole('heading', { name: 'Parcela 1729/3' })).toBeVisible();
+});
+
+test('an area that does not match the boundaries is pointed out in the detail and in the selection', async ({ page, context }) => {
+    // In the test data every area matches, so the official one is made smaller on the way to the browser.
+    const official = 100000;
+    await context.route('**/api/parcels/*', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), area_m2: official } });
+    });
+    await context.route(/\/api\/filter\?/, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), area_m2: official } });
+    });
+    const difference = /110\s128 m², o 10\s128 m² víc než zapsaná/;
+
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}&vyber=${FOREST.id}`);
+    await expect(page.locator('#panel')).toContainText(difference);
+    await expect(page.getByRole('region', { name: 'Vybrané parcely' })).toContainText(difference);
 });
 
 test('shared URL opens the selection, also with parcels the filter hides', async ({ page }) => {

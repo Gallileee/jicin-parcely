@@ -12,6 +12,8 @@ final readonly class Parcel
     /**
      * @param array{kod: int, nazev: string}       $cadastralArea
      * @param array{kod: int, nazev: string}       $municipality
+     * @param int                                  $areaM2    official area, as registered
+     * @param int                                  $mapAreaM2 area the boundaries enclose; often differs from the official one
      * @param array{kod: int, nazev: string}       $landType
      * @param array{kod: int, nazev: string}|null  $landUse
      * @param list<array{kod: int, nazev: string}> $protections
@@ -25,6 +27,7 @@ final readonly class Parcel
         public array $cadastralArea,
         public array $municipality,
         public int $areaM2,
+        public int $mapAreaM2,
         public array $landType,
         public ?array $landUse,
         public array $protections,
@@ -43,6 +46,7 @@ final readonly class Parcel
             'cadastralArea' => $this->cadastralArea,
             'municipality' => $this->municipality,
             'area_m2' => $this->areaM2,
+            'map_area_m2' => $this->mapAreaM2,
             'landType' => $this->landType,
             'landUse' => $this->landUse,
             'protections' => $this->protections,

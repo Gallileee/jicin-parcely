@@ -51,6 +51,15 @@ final class ParcelControllerTest extends IntegrationTestCase
         self::assertEqualsWithDelta(50.43, $parcel['center'][1], 0.2);
     }
 
+    /** Web Mercator, in which the geometry is stored, would give about 2.5 times more. */
+    public function testMapAreaIsMeasuredOnTheGround(): void
+    {
+        $parcel = $this->getJson('1762050604');
+
+        self::assertSame(110131, $parcel['area_m2']);
+        self::assertEqualsWithDelta(110131, $parcel['map_area_m2'], 110);
+    }
+
     public function testBuildingParcelListsItsBuilding(): void
     {
         $id = (string) self::pdo()->query(

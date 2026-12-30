@@ -14,10 +14,10 @@ Webová aplikace, která na mapě zobrazí **všech 271 714 parcel okresu Jičí
 - Mapa celého okresu s hranicemi obcí a katastrálních území. Parcely jsou obarvené podle druhu pozemku a mají
   legendu. Při přiblížení přibývají detaily, od zoomu 17 se zobrazují i čísla parcel.
 - **Klik na parcelu** otevře panel s údaji: číslo parcely (ve tvaru jako v KN, `st. 123/4`), katastrální území,
-  obec, výměra, druh pozemku, způsob využití, způsob ochrany (např. ZPF, památková zóna) a stavba na parcele
+  obec, výměra zapsaná v katastru i výměra z hranic, druh pozemku, způsob využití, způsob ochrany (např. ZPF, památková zóna) a stavba na parcele
   (č. p./č. e., využití, počet podlaží). Je tu i odkaz na stejnou parcelu v Nahlížení do KN, kde jsou vlastníci a LV.
 - **Hledání parcely** podle katastrálního území a čísla. Katastrální území se dá zadat bez diakritiky
-  (`jicin` = `Jičín`) a číslo bez poddělení najde všechna poddělení.
+  (`jicin` = `Jičín`) a číslo bez poddělení najde všechna poddělení (v k. ú. Nová Paka má číslo 3626 celkem 245 parcel).
 - **Filtr parcel** podle obce nebo katastrálního území, druhu pozemku, minimální výměry a ochrany (v ZPF, mimo ZPF,
   bez další ochrany). Mapa ukáže jen vyhovující parcely, panel jejich počet a celkovou výměru. Obec i KÚ se dají napsat
   bez diakritiky a mapa se na ně přesune. Když se tak jmenuje obec i KÚ (`Jičín`), aplikace se zeptá, které myslíte.
@@ -114,7 +114,7 @@ flowchart LR
 |---|---|
 | `GET /tiles/{z}/{x}/{y}.pbf` | vektorová dlaždice (vrstvy `parcels`, `cadastral_areas`, `cadastral_labels`, `municipalities`); prázdná → 204 |
 | `GET /api/parcels/{id}` | detail parcely včetně geometrie pro zvýraznění |
-| `GET /api/search?ku=…&cislo=…` | hledání parcely (max. 20 výsledků) |
+| `GET /api/search?ku=…&cislo=…` | hledání parcely: `total` je počet nalezených, `parcels` jejich seznam (nejvýš 300) |
 | `GET /api/areas` | seznam obcí a KÚ okresu s ohraničením, pro našeptávač hledání i filtr |
 | `GET /api/filter?druh=2&min_vymera=20000&ochrana=bez_dalsi` | počet a výměra vyhovujících parcel; všechny parametry jsou nepovinné, výměra je v m², `ochrana` je `zpf`, `mimo_zpf` nebo `bez_dalsi`, `obec` a `ku` jsou kódy RÚIAN, `id` jsou čísla nejvýš 100 parcel oddělená čárkou (pak odpověď obsahuje i počet souvislých celků `blocks`) |
 | `GET /api/filter.csv?…` | tytéž parcely jako CSV |
@@ -235,6 +235,13 @@ Na testovacím výřezu mají všechny dvojice sousedů společné aspoň 0,9 je
 sloučila a zmenšila; ostrý úhel mezi parcelami ale brala jako spojení. Porovnává se každá parcela s každou, proto se celky
 počítají jen pro výběr, ne pro celý filtr. Pozemky oddělené cestou nebo potokem jsou dva celky.
 
+**Dvě výměry.** Zapsaná výměra je úřední údaj, plocha uvnitř hranic se počítá z mapy. U 24 010 parcel (9 %), vesměs do 3 000 m²,
+se liší o víc než 5 % (a víc než 5 m²): parcela 111/14 v k. ú. Nové Smrkovice má zapsáno 1 141 m², její hranice ohraničují 1 452 m².
+Detail proto ukazuje obě a větší rozdíl pojmenuje, výběr totéž pro součet a exporty mají sloupec navíc. Plocha se počítá v S-JTSK,
+souřadnicích katastru; Web Mercator, ve kterém jsou hranice uložené, ji tady zvětšuje asi 2,5krát. Převod se dělá až při dotazu, takže
+není potřeba nový import. Export 50 000 parcel to prodloužilo z 0,3 s na 1,3 s. Přepočet uložené plochy podle zeměpisné šířky by byl asi 10krát
+rychlejší, ale takový vzorec se hůř kontroluje než `ST_Area(ST_Transform(…))`.
+
 **Naměřená čísla** (notebook, Docker Desktop na Windows):
 
 | | |
@@ -246,7 +253,8 @@ počítají jen pro výběr, ne pro celý filtr. Pozemky oddělené cestou nebo 
 | dlaždice z cache | ~20 ms |
 | detail parcely / hledání | ~70 ms / ~45 ms |
 | filtrovaná dlaždice (z10–z13, tři různé filtry) | medián 2–20 ms, nejvýš 99 ms v PHP a DB |
-| export 4 818 parcel / 50 000 parcel (10 MB) | ~0,2 s / ~0,7 s |
+| export 4 818 parcel / 50 000 parcel (10 MB) | ~0,2 s / ~1,3 s |
+| hledání s nejdelším výsledkem (245 parcel) | ~0,03 s |
 
 **Čisté PHP bez frameworku.** Zadání ho preferuje a pro devět endpointů by framework přidal víc kódu, než ušetří.
 Aby kód zůstal čitelný: `declare(strict_types=1)`, malé třídy s jednou odpovědností, žádný globální stav,
@@ -280,6 +288,8 @@ a písma dostanou v testu prázdnou odpověď, takže testy nezávisí na intern
 - **`setTiles()` v MapLibre nezahodí dlaždice, které se právě načítají.** Po rychlé změně filtru nebo po otevření odkazu
   s filtrem tak na mapě mohly zůstat parcely, které filtru neodpovídají, i když počet už byl správný. Filtr proto vymění
   celý zdroj dlaždic přes `setStyle()`.
+- **Hledání potichu vynechávalo parcely.** Seznam končil po 20, a to se na výřezu 160 parcel přehlédlo. V celém okrese má víc než
+  20 parcel 1 699 čísel. Seznam teď obsahuje všechny, napíše jejich počet a u každé druh pozemku a výměru.
 - Prahová hodnota „parcela větší než 16 px²“ dávala při pohledu na okres jen 354 parcel a mapa působila
   prázdně. Se 4 px² je jich 2 514 a dlaždice jsou pořád malé.
 - Dlaždice předgenerované pod rootem měly adresáře, do kterých pak Apache (www-data) nemohl zapsat.

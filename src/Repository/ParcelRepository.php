@@ -10,14 +10,21 @@ use Parcely\Domain\ParcelNumber;
 
 final readonly class ParcelRepository
 {
+    /**
+     * Area in m² that the boundaries of a parcel `p` enclose. Measured in S-JTSK, the system of the cadastre: in Web
+     * Mercator, in which the geometry is stored, everything here is about 2.5 times bigger.
+     */
+    public const MAP_AREA_SQL = 'round(ST_Area(ST_Transform(p.geom, 5514)))::integer';
+
     public function __construct(private \PDO $pdo)
     {
     }
 
     public function find(int $id): ?Parcel
     {
-        $statement = $this->pdo->prepare(<<<'SQL'
-            SELECT p.id, p.kmenove_cislo, p.pododdeleni, p.druh_cislovani, p.vymera,
+        $mapArea = self::MAP_AREA_SQL;
+        $statement = $this->pdo->prepare(<<<SQL
+            SELECT p.id, p.kmenove_cislo, p.pododdeleni, p.druh_cislovani, p.vymera, $mapArea AS vymera_z_hranic,
                    k.kod AS ku_kod, k.nazev AS ku_nazev, m.kod AS obec_kod, m.nazev AS obec_nazev,
                    lt.kod AS druh_kod, lt.nazev AS druh_nazev, lu.kod AS vyuziti_kod, lu.nazev AS vyuziti_nazev,
                    (SELECT COALESCE(json_agg(json_build_object('kod', pr.kod, 'nazev', pr.nazev) ORDER BY pr.kod), '[]')
@@ -49,6 +56,7 @@ final readonly class ParcelRepository
             cadastralArea: ['kod' => (int) $row['ku_kod'], 'nazev' => $row['ku_nazev']],
             municipality: ['kod' => (int) $row['obec_kod'], 'nazev' => $row['obec_nazev']],
             areaM2: (int) $row['vymera'],
+            mapAreaM2: (int) $row['vymera_z_hranic'],
             landType: ['kod' => (int) $row['druh_kod'], 'nazev' => $row['druh_nazev']],
             landUse: $row['vyuziti_kod'] !== null
                 ? ['kod' => (int) $row['vyuziti_kod'], 'nazev' => $row['vyuziti_nazev']]
