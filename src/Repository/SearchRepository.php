@@ -8,7 +8,8 @@ use Parcely\Domain\ParcelNumber;
 
 final readonly class SearchRepository
 {
-    public const LIMIT = 20;
+    /** Far above what the district needs: its most divided number has 245 parcels. */
+    public const LIMIT = 300;
 
     public function __construct(private \PDO $pdo)
     {
@@ -19,12 +20,14 @@ final readonly class SearchRepository
      * A number without a subdivision also matches its subdivisions ("1854" finds 1854/1, 1854/2, …);
      * without the "st." prefix both building and land parcels match, land parcels first.
      *
-     * @return list<array{id: int, number: string, cadastralArea: array{kod: int, nazev: string}}>
+     * `total` counts all matching parcels, so a list cut by the limit can say so.
+     *
+     * @return array{total: int, parcels: list<array{id: int, number: string, landType: string, area_m2: int, cadastralArea: array{kod: int, nazev: string}}>}
      */
-    public function findParcels(string $cadastralArea, ParcelNumber $number): array
+    public function findParcels(string $cadastralArea, ParcelNumber $number, int $limit = self::LIMIT): array
     {
         $conditions = ['p.kmenove_cislo = :kmen'];
-        $params = ['kmen' => $number->kmen, 'limit' => self::LIMIT];
+        $params = ['kmen' => $number->kmen, 'limit' => $limit];
 
         if (ctype_digit($cadastralArea)) {
             $conditions[] = 'k.kod = :ku';
@@ -42,8 +45,11 @@ final readonly class SearchRepository
         }
 
         $statement = $this->pdo->prepare(sprintf(
-            'SELECT p.id, p.kmenove_cislo, p.pododdeleni, p.druh_cislovani, k.kod AS ku_kod, k.nazev AS ku_nazev
-             FROM parcels p JOIN cadastral_areas k ON k.kod = p.ku_kod
+            'SELECT p.id, p.kmenove_cislo, p.pododdeleni, p.druh_cislovani, p.vymera, lt.nazev AS druh,
+                    k.kod AS ku_kod, k.nazev AS ku_nazev, count(*) OVER () AS total
+             FROM parcels p
+             JOIN cadastral_areas k ON k.kod = p.ku_kod
+             JOIN land_types lt ON lt.kod = p.druh_pozemku_kod
              WHERE %s
              ORDER BY p.druh_cislovani DESC, p.pododdeleni NULLS FIRST, k.nazev
              LIMIT :limit',
@@ -51,15 +57,19 @@ final readonly class SearchRepository
         ));
         $statement->execute($params);
 
-        return array_map(static fn (array $row): array => [
+        $rows = $statement->fetchAll();
+
+        return ['total' => (int) ($rows[0]['total'] ?? 0), 'parcels' => array_map(static fn (array $row): array => [
             'id' => (int) $row['id'],
             'number' => (string) new ParcelNumber(
                 (int) $row['kmenove_cislo'],
                 $row['pododdeleni'] !== null ? (int) $row['pododdeleni'] : null,
                 (int) $row['druh_cislovani'] === ParcelNumber::BUILDING_NUMBERING,
             ),
+            'landType' => $row['druh'],
+            'area_m2' => (int) $row['vymera'],
             'cadastralArea' => ['kod' => (int) $row['ku_kod'], 'nazev' => $row['ku_nazev']],
-        ], $statement->fetchAll());
+        ], $rows)];
     }
 
     /**
