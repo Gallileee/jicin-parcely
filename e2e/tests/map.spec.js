@@ -61,7 +61,7 @@ for (const [late, number, answer] of [
         await page.getByLabel('Číslo parcely').fill(number);
         await page.getByRole('button', { name: 'Najít' }).click();
         await earlier;
-        await page.getByLabel('Číslo parcely').fill('777777');
+        await page.getByLabel('Číslo parcely').fill('99999');
         await page.getByRole('button', { name: 'Najít' }).click();
 
         const results = page.locator('#search-results');
