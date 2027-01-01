@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 final class CsvTest extends TestCase
 {
-    /** @param list<list<string|int|null>> $rows */
+    /** @param list<list<string|int|float|null>> $rows */
     private static function csv(array $rows): string
     {
         $output = fopen('php://memory', 'w+');
@@ -22,6 +22,11 @@ final class CsvTest extends TestCase
     public function testCzechExcelFormat(): void
     {
         self::assertSame("\xEF\xBB\xBFObec;Výměra\r\nJičín;120\r\n;5\r\n", self::csv([['Jičín', 120], [null, 5]]));
+    }
+
+    public function testDecimalsHaveACzechComma(): void
+    {
+        self::assertStringEndsWith("\r\nJičín;0,37\r\n", self::csv([['Jičín', 0.37]]));
     }
 
     public function testQuotesSeparatorsAndQuotes(): void

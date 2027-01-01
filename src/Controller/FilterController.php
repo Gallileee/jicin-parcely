@@ -76,7 +76,7 @@ final readonly class FilterController
 
     /**
      * @param iterable<array<string, mixed>> $rows
-     * @return iterable<array{id: int, geometry: string, properties: array<string, string|int|null>}>
+     * @return iterable<array{id: int, geometry: string, properties: array<string, string|int|float|null>}>
      */
     private static function features(iterable $rows): iterable
     {
@@ -95,7 +95,7 @@ final readonly class FilterController
                     'ku' => $row['ku'],
                     'ku_kod' => (int) $row['ku_kod'],
                     'vymera_m2' => (int) $row['vymera'],
-                    'vymera_z_hranic_m2' => (int) $row['vymera_z_hranic'],
+                    'vymera_z_hranic_m2' => Parcel::roundMapArea((float) $row['vymera_z_hranic']),
                     'druh' => $row['druh'],
                     'vyuziti' => $row['vyuziti'],
                     'ochrana' => $row['ochrana'],
@@ -109,7 +109,7 @@ final readonly class FilterController
      * The parcel number takes two columns: Excel would turn "12/5" in one column into a date.
      *
      * @param iterable<array<string, mixed>> $rows
-     * @return iterable<list<string|int|null>>
+     * @return iterable<list<string|int|float|null>>
      */
     private static function csvRows(iterable $rows): iterable
     {
@@ -117,7 +117,8 @@ final readonly class FilterController
             yield [
                 $row['id'], $row['obec'], $row['ku'], $row['ku_kod'],
                 (int) $row['druh_cislovani'] === ParcelNumber::BUILDING_NUMBERING ? 'stavební' : 'pozemková',
-                $row['kmenove_cislo'], $row['pododdeleni'], $row['vymera'], $row['vymera_z_hranic'],
+                $row['kmenove_cislo'], $row['pododdeleni'], $row['vymera'],
+                Parcel::roundMapArea((float) $row['vymera_z_hranic']),
                 $row['druh'], $row['vyuziti'], $row['ochrana'], sprintf(Parcel::CADASTRE_URL, $row['id']),
             ];
         }

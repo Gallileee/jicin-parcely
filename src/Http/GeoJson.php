@@ -10,8 +10,8 @@ final class GeoJson
     /**
      * The geometry is JSON text straight from PostGIS; decoding it just to encode it again would be wasted work.
      *
-     * @param resource                                                                                $output
-     * @param iterable<array{id: int, geometry: string, properties: array<string, string|int|null>}> $features
+     * @param resource                                                                                      $output
+     * @param iterable<array{id: int, geometry: string, properties: array<string, string|int|float|null>}> $features
      */
     public static function write($output, iterable $features): void
     {

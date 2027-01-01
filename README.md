@@ -237,7 +237,8 @@ počítají jen pro výběr, ne pro celý filtr. Pozemky oddělené cestou nebo 
 
 **Dvě výměry.** Zapsaná výměra je úřední údaj, plocha uvnitř hranic se počítá z mapy. U 24 010 parcel (9 %), vesměs do 3 000 m²,
 se liší o víc než 5 % (a víc než 5 m²): parcela 111/14 v k. ú. Nové Smrkovice má zapsáno 1 141 m², její hranice ohraničují 1 452 m².
-Detail proto ukazuje obě a větší rozdíl pojmenuje, výběr totéž pro součet a exporty mají sloupec navíc. Plocha se počítá v S-JTSK,
+Detail proto ukazuje obě a větší rozdíl pojmenuje, výběr totéž pro součet a exporty mají sloupec navíc. U 58 parcel vyjde z hranic méně
+než 0,5 m²: aplikace píše „< 1 m²“ místo nuly, API a exporty dávají dvě desetinná místa, aby seděl i součet. Plocha se počítá v S-JTSK,
 souřadnicích katastru; Web Mercator, ve kterém jsou hranice uložené, ji tady zvětšuje asi 2,5krát. Převod se dělá až při dotazu, takže
 není potřeba nový import. Export 50 000 parcel to prodloužilo z 0,3 s na 1,3 s. Přepočet uložené plochy podle zeměpisné šířky by byl asi 10krát
 rychlejší, ale takový vzorec se hůř kontroluje než `ST_Area(ST_Transform(…))`.

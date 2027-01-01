@@ -173,13 +173,13 @@ export function areasDiffer(official, fromMap) {
     return Math.abs(fromMap - official) > Math.max(5, official * 0.05);
 }
 
-/** Area enclosed by the boundaries, compared with the official one when they differ. */
+/** Area enclosed by the boundaries, compared with the official one when they differ. Under 1 m² it has decimals. */
 export function mapAreaText(official, fromMap) {
-    const area = `${numberFormat.format(fromMap)} m²`;
+    const area = fromMap < 1 ? '< 1 m²' : `${numberFormat.format(Math.round(fromMap))} m²`;
     if (!areasDiffer(official, fromMap)) {
         return area;
     }
-    const difference = numberFormat.format(Math.abs(fromMap - official));
+    const difference = numberFormat.format(Math.round(Math.abs(fromMap - official)));
     return `${area}, o ${difference} m² ${fromMap > official ? 'víc' : 'méně'} než zapsaná`;
 }
 

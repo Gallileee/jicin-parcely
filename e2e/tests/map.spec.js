@@ -246,6 +246,29 @@ test('an area that does not match the boundaries is pointed out in the detail an
     await expect(page.getByRole('region', { name: 'Vybrané parcely' })).toContainText(difference);
 });
 
+test('an area under 1 m² is not shown as zero', async ({ page, context }) => {
+    // The test data has no parcel that small, so the area is changed on the way to the browser.
+    await context.route('**/api/parcels/*', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), area_m2: 1, map_area_m2: 0.37 } });
+    });
+    await context.route(/\/api\/filter\.geojson\?/, async (route) => {
+        const response = await route.fetch();
+        const collection = await response.json();
+        collection.features.forEach(({ properties }) => { properties.vymera_z_hranic_m2 = 0.37; });
+        await route.fulfill({ response, json: collection });
+    });
+    const selection = page.getByRole('region', { name: 'Vybrané parcely' });
+    const ids = FIELDS.map(({ id }) => id);
+
+    await page.goto(`${FOREST.view}&parcel=${FOREST.id}&vyber=${ids}`);
+    await expect(page.locator('#panel')).toContainText(/Výměra z hranic\s*< 1 m²(?!,)/);
+    await expect(selection).toContainText(/Výměra z hranic: < 1 m², o 68\s543 m² méně než zapsaná/);
+    // Three times 0.37 is more than 1 m²: the parts must not be rounded before they are added up.
+    await page.getByRole('button', { name: 'Přidat do výběru' }).click();
+    await expect(selection).toContainText(/Výměra z hranic: 1 m²/);
+});
+
 test('shared URL opens the selection, also with parcels the filter hides', async ({ page }) => {
     const selection = page.getByRole('region', { name: 'Vybrané parcely' });
     await page.goto(`/#map=15.5/50.4468/15.3850&druh=10&vyber=${FIELDS[0].id},${FIELDS[1].id},1,abc`);
@@ -373,5 +396,41 @@ test.describe('on a phone', () => {
         await expect(page.locator('#filter-form')).toBeInViewport({ ratio: 1 });
         expect(await page.locator('#filter-form').evaluate((form) => form.scrollWidth - form.clientWidth)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    });
+
+    test('the detail and the selection take turns next to each other', async ({ page }) => {
+        const panel = page.locator('#panel');
+        const selection = page.locator('#selection');
+        const clear = selection.getByRole('button', { name: 'Zrušit výběr' });
+        await page.goto(`${FOREST.view}&parcel=${FOREST.id}&vyber=${FIELDS[0].id},${FIELDS[1].id},${FOREST.id}`);
+
+        // The selection is one row with the total, so the detail shows both areas without scrolling.
+        await expect(selection.getByText('178 675 m²')).toBeInViewport({ ratio: 1 });
+        await expect(panel.getByText('Výměra z hranic')).toBeInViewport({ ratio: 1 });
+        await expect(clear).toBeHidden();
+
+        const toggle = selection.getByRole('button', { name: 'Zobrazit výběr' });
+        await toggle.click();
+        await expect(selection.getByRole('listitem').first()).toBeInViewport({ ratio: 1 });
+        await expect(clear).toBeInViewport({ ratio: 1 });
+        await expect(panel.getByRole('heading', { name: 'Parcela 1729/3' })).toBeInViewport({ ratio: 1 });
+        expect((await panel.boundingBox()).y).toBeGreaterThan(200); // the map and its buttons stay free
+
+        // Opening a parcel from the list brings its detail back.
+        await selection.getByRole('listitem').first().getByRole('button', { name: /^1722\/1,/ }).click();
+        await expect(panel.getByRole('heading', { name: 'Parcela 1722/1' })).toBeVisible();
+        await expect(panel.getByText('Výměra z hranic')).toBeInViewport({ ratio: 1 });
+        await expect(clear).toBeHidden();
+
+        // So does emptying the selection.
+        await toggle.click();
+        await clear.click();
+        await expect(selection).toBeHidden();
+        await expect(panel.getByText('Výměra z hranic')).toBeInViewport({ ratio: 1 });
+
+        await panel.getByRole('button', { name: 'Přidat do výběru' }).click();
+        await panel.getByRole('button', { name: 'Zavřít' }).click();
+        await expect(clear).toBeInViewport({ ratio: 1 });
+        await expect(toggle).toBeHidden();
     });
 });

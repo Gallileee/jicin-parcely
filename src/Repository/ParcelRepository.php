@@ -12,9 +12,10 @@ final readonly class ParcelRepository
 {
     /**
      * Area in m² that the boundaries of a parcel `p` enclose. Measured in S-JTSK, the system of the cadastre: in Web
-     * Mercator, in which the geometry is stored, everything here is about 2.5 times bigger.
+     * Mercator, in which the geometry is stored, everything here is about 2.5 times bigger. Not rounded yet, see
+     * Parcel::roundMapArea().
      */
-    public const MAP_AREA_SQL = 'round(ST_Area(ST_Transform(p.geom, 5514)))::integer';
+    public const MAP_AREA_SQL = 'ST_Area(ST_Transform(p.geom, 5514))';
 
     public function __construct(private \PDO $pdo)
     {
@@ -56,7 +57,7 @@ final readonly class ParcelRepository
             cadastralArea: ['kod' => (int) $row['ku_kod'], 'nazev' => $row['ku_nazev']],
             municipality: ['kod' => (int) $row['obec_kod'], 'nazev' => $row['obec_nazev']],
             areaM2: (int) $row['vymera'],
-            mapAreaM2: (int) $row['vymera_z_hranic'],
+            mapAreaM2: Parcel::roundMapArea((float) $row['vymera_z_hranic']),
             landType: ['kod' => (int) $row['druh_kod'], 'nazev' => $row['druh_nazev']],
             landUse: $row['vyuziti_kod'] !== null
                 ? ['kod' => (int) $row['vyuziti_kod'], 'nazev' => $row['vyuziti_nazev']]

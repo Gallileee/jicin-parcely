@@ -13,7 +13,7 @@ final readonly class Parcel
      * @param array{kod: int, nazev: string}       $cadastralArea
      * @param array{kod: int, nazev: string}       $municipality
      * @param int                                  $areaM2    official area, as registered
-     * @param int                                  $mapAreaM2 area the boundaries enclose; often differs from the official one
+     * @param int|float                            $mapAreaM2 area the boundaries enclose; often differs from the official one
      * @param array{kod: int, nazev: string}       $landType
      * @param array{kod: int, nazev: string}|null  $landUse
      * @param list<array{kod: int, nazev: string}> $protections
@@ -27,7 +27,7 @@ final readonly class Parcel
         public array $cadastralArea,
         public array $municipality,
         public int $areaM2,
-        public int $mapAreaM2,
+        public int|float $mapAreaM2,
         public array $landType,
         public ?array $landUse,
         public array $protections,
@@ -35,6 +35,12 @@ final readonly class Parcel
         public array $geometry,
         public array $center,
     ) {
+    }
+
+    /** Whole m², but a parcel that would round to zero keeps two decimals: it is tiny, not without area. */
+    public static function roundMapArea(float $squareMetres): int|float
+    {
+        return $squareMetres < 0.5 ? round($squareMetres, 2) : (int) round($squareMetres);
     }
 
     /** @return array<string, mixed> */

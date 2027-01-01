@@ -8,6 +8,7 @@ const NO_FEATURES = { type: 'FeatureCollection', features: [] };
 const box = document.getElementById('selection');
 const message = document.getElementById('selection-message');
 const retry = document.getElementById('selection-retry');
+const toggle = document.getElementById('selection-toggle');
 const list = document.getElementById('selection-list');
 const actions = document.getElementById('selection-actions');
 
@@ -148,7 +149,20 @@ function isChoosing() {
 /** The box is shown while choosing and as long as anything is chosen. */
 function updateBox() {
     box.hidden = !isChoosing() && ids.length === 0;
+    if (box.hidden) {
+        expandBox(false); // or the detail would stay closed with no button to open it
+    }
 }
+
+/** On a phone only one of the two is open: the selection, or the detail above it. Elsewhere this changes nothing. */
+function expandBox(on) {
+    box.classList.toggle('expanded', on);
+    toggle.textContent = on ? 'Zpět na detail' : 'Zobrazit výběr';
+}
+
+toggle.addEventListener('click', () => expandBox(!box.classList.contains('expanded')));
+document.addEventListener('parcel:open', () => expandBox(false));
+document.addEventListener('parcel:close', () => expandBox(false));
 
 modeButton.addEventListener('click', () => setMode(!isChoosing()));
 map.addControl({
