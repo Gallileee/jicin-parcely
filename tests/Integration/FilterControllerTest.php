@@ -201,6 +201,26 @@ final class FilterControllerTest extends IntegrationTestCase
         self::assertEqualsWithDelta(110131, (int) $row[8], 110);
     }
 
+    /** Rounded to whole m², such a parcel would have no area at all. */
+    public function testExportsKeepTheAreaOfATinyParcel(): void
+    {
+        self::pdo()->beginTransaction();
+        try {
+            self::pdo()->exec(
+                "INSERT INTO parcels (id, ku_kod, kmenove_cislo, druh_cislovani, vymera, druh_pozemku_kod, area, geom, label_point)
+                 SELECT 1, 659541, 99999, 2, 1, 14, ST_Area(g), ST_Multi(g), ST_Centroid(g)
+                 FROM ST_MakeEnvelope(1712500, 6523800, 1712501, 6523800.9, 3857) g"
+            );
+            [$feature] = $this->exportGeoJson(['id' => '1'])['features'];
+            [$row] = $this->exportRows(['id' => '1']);
+        } finally {
+            self::pdo()->rollBack();
+        }
+
+        self::assertEqualsWithDelta(0.37, $feature['properties']['vymera_z_hranic_m2'], 0.01);
+        self::assertMatchesRegularExpression('~^0,3[678]$~', $row[8]);
+    }
+
     /** @param list<array{float, float}> $ring */
     private static function signedArea(array $ring): float
     {
